@@ -117,6 +117,36 @@ restored.click('calDay', {date:priorDate});
 assert.match(restored.element('#sheet').innerHTML, /爬楼/);
 assert.match(restored.element('#sheet').innerHTML, /实际运动 &lt;20 分钟&gt;/);
 
+const { EXERCISES, searchExercises, Views, FitUI } = restored.ctx;
+assert.equal(new Set(EXERCISES.map(e => e.id)).size, EXERCISES.length);
+assert.equal(EXERCISES.length, 117);
+assert.ok(searchExercises('RDL').some(e => e.id === 'db_rdl'));
+assert.ok(searchExercises('爬楼').some(e => e.id === 'stairs'));
+assert.ok(searchExercises('坡走', {cat:'cardio', equip:'machine'}).some(e => e.id === 'incline_treadmill_walk'));
+assert.equal(searchExercises('坡走', {cat:'strength'}).length, 0);
+assert.ok(searchExercises('对侧伸展', {equip:'body'}).some(e => e.id === 'bird_dog'));
+assert.ok(searchExercises('哑铃 背阔肌').some(e => e.id === 'chest_supported_db_row'));
+const all = Views.exListHTML({limit:EXERCISES.length});
+assert.equal((all.match(/class="exrow library-exercise"/g) || []).length, EXERCISES.length);
+assert.doesNotMatch(all, /data-action="exerciseMore"/);
+restored.ctx.App.navigate('fitness');
+restored.click('fitnessSection|library');
+assert.match(restored.element('#app').innerHTML, /动作库 · 117/);
+assert.match(restored.element('#app').innerHTML, /查看更多（剩 93 个）/);
+restored.click('exerciseMore');
+assert.equal(FitUI.exerciseFilter.limit, 48);
+FitUI.exSearch('椭圆机');
+assert.equal(FitUI.exerciseFilter.limit, 24);
+assert.match(restored.element('#ex-list').innerHTML, /椭圆机/);
+for (const e of EXERCISES.filter(e => e.guideOnly)) {
+  assert.ok(e.steps.length >= 3 && e.tips.length && e.mistakes.length && e.breath);
+  const detail = Views.exercise(e.id);
+  assert.match(detail, /动作步骤/);
+  assert.doesNotMatch(detail, /exhero-fallback|data-action="startSingle"/);
+}
+assert.match(Views.exercise('squat'), /data-action="startSingle"/);
+assert.match(Views.sheetCustomPlan(0), /value="杠铃臀推"/);
+
 for(const file of fs.readdirSync(path.join(root,'js')).filter(f=>f.endsWith('.js')))new vm.Script(read('js/'+file),{filename:file});
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
@@ -128,10 +158,10 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=26')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=27')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v26');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v27');
 }
 checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});

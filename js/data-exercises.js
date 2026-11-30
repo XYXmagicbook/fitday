@@ -819,17 +819,120 @@ window.EXERCISES = [
     rx:{beginner:"3组×8次(轻壶铃)", adv:"4组×10-12次"} }
 ];
 
+/* Text-first entries. Generic activity MET references: pacompendium.com/conditioning-exercise/ */
+window.EXERCISES.push(...[
+  { id: "barbell_hip_thrust", name: "杠铃臀推", en: "Barbell Hip Thrust", aliases: ["臀推", "杠铃顶髋"],
+    cat: "strength", group: "腿臀", level: 2, met: 3.5, equip: "杠铃＋训练凳", target: ["臀大肌", "腘绳肌"],
+    steps: ["上背靠稳训练凳，脚掌踩实，杠铃配护垫置于髋部", "抬髋至躯干和大腿大致成一线", "缓慢下放到可控制的幅度"],
+    tips: ["先用无负重版本熟悉动作"], mistakes: ["顶端仰头或用腰部反弓抬高"], breath: "抬髋时呼气，下放时吸气" },
+  { id: "smith_squat", name: "史密斯深蹲", en: "Smith Machine Squat", aliases: ["史密斯蹲"],
+    cat: "strength", group: "腿臀", level: 2, met: 5, equip: "史密斯机", target: ["股四头肌", "臀大肌"],
+    steps: ["先试空杆并设好安全挡位", "杠杆落在上背，稳定站好后解锁", "屈髋屈膝下蹲，再用全脚掌撑地站起"],
+    tips: ["根据器械轨迹调整站位，保持脚底踩实"], mistakes: ["未设安全挡位就加重", "杠杆压在颈部"], breath: "下蹲吸气，起身时呼气" },
+  { id: "cable_glute_kickback", name: "绳索后踢腿", en: "Cable Glute Kickback", aliases: ["龙门架后踢腿", "绳索臀后踢"],
+    cat: "strength", group: "腿臀", level: 2, met: 3.5, equip: "龙门架＋脚踝绑带", target: ["臀大肌"],
+    steps: ["把绑带连接到低位滑轮，双手扶稳器械", "支撑腿微屈，另一条腿从髋部向后伸", "缓慢回收，再换边"],
+    tips: ["骨盆保持朝前，用小幅度找发力感"], mistakes: ["甩腿借力", "用腰部反弓代替伸髋"], breath: "后伸呼气，回收吸气" },
+  { id: "seated_leg_curl", name: "坐姿腿弯举", en: "Seated Leg Curl", aliases: ["坐姿腿屈曲", "腿弯举"],
+    cat: "strength", group: "腿臀", level: 1, met: 3.5, equip: "坐姿腿弯举机", target: ["腘绳肌"],
+    steps: ["调整靠背，让膝部靠近器械转轴", "胫骨后侧靠近脚踝处接触滚垫，固定大腿", "屈膝带动滚垫，再慢慢伸回"],
+    tips: ["先用轻阻力检查座椅和垫子位置"], mistakes: ["下压时臀部离座", "回程让配重撞击"], breath: "屈膝呼气，复位吸气" },
+  { id: "seated_hip_adduction", name: "坐姿髋内收", en: "Seated Hip Adduction", aliases: ["夹腿机", "大腿内侧夹腿"],
+    cat: "strength", group: "腿臀", level: 1, met: 3.5, equip: "髋内收机", target: ["大腿内收肌"],
+    steps: ["坐稳，把大腿内侧贴住垫片", "在舒适的起始范围内把双腿向中间合拢", "控制阻力，缓慢打开"],
+    tips: ["先设小幅度，避免为了幅度前倾"], mistakes: ["借摆动快速夹腿", "回程松开阻力"], breath: "合拢呼气，打开吸气" },
+  { id: "db_bench_press", name: "哑铃平板卧推", en: "Dumbbell Bench Press", aliases: ["哑铃平板推胸", "哑铃卧推"],
+    cat: "strength", group: "胸部", level: 2, met: 3.5, equip: "哑铃＋平凳", target: ["胸大肌", "肱三头肌", "三角肌前束"],
+    steps: ["躺稳在平凳上，双脚有支撑，哑铃置于胸部两侧", "将哑铃向上推，手腕保持在前臂上方", "控制下降至肩部舒适的位置"],
+    tips: ["用可控重量，左右保持同步"], mistakes: ["快速砸下", "手腕过度后弯"], breath: "推起呼气，下放吸气" },
+  { id: "chest_supported_db_row", name: "胸托哑铃划船", en: "Chest-supported Dumbbell Row", aliases: ["上斜凳划船", "胸靠划船"],
+    cat: "strength", group: "背部", level: 1, met: 3.5, equip: "哑铃＋上斜凳", target: ["背阔肌", "菱形肌", "肱二头肌"],
+    steps: ["胸口靠在上斜凳上，双脚踩稳", "向后拉肘，把哑铃提向躯干两侧", "停顿后慢慢伸臂"],
+    tips: ["胸口贴凳，把动作做稳"], mistakes: ["耸肩", "胸部离凳借力"], breath: "拉起呼气，下放吸气" },
+  { id: "assisted_pullup", name: "器械辅助引体向上", en: "Assisted Pull-up", aliases: ["辅助引体", "引体向上机"],
+    cat: "strength", group: "背部", level: 2, met: 3.5, equip: "辅助引体机", target: ["背阔肌", "肱二头肌"],
+    steps: ["按机身指示调好助力，握住把手再稳定踏上踏板", "向下拉肘，把身体向上拉", "控制下降后再下器械"],
+    tips: ["多数配重式辅助机的配重越大，助力越大，以机身标识为准"], mistakes: ["让踏板突然回弹", "用摆腿借力"], breath: "向上呼气，回落吸气" },
+  { id: "cable_lateral_raise", name: "绳索侧平举", en: "Cable Lateral Raise", aliases: ["龙门架侧平举"],
+    cat: "strength", group: "肩部", level: 2, met: 3.5, equip: "龙门架", target: ["三角肌中束"],
+    steps: ["侧对低位滑轮，远侧手握单柄", "手肘微屈，沿身体侧前方抬起手臂", "在可控制的高度停住，再缓慢放下"],
+    tips: ["先用轻阻力，肩膀放松"], mistakes: ["抬肩借力", "向反方向甩身体"], breath: "抬臂呼气，放下吸气" },
+  { id: "band_lateral_walk", name: "弹力带侧走", en: "Lateral Band Walk", aliases: ["蟹步", "弹力带横向走", "螃蟹步"],
+    cat: "func", group: "腿臀", level: 1, met: 3.5, equip: "环形弹力带", target: ["臀中肌", "髋外展肌"],
+    steps: ["把环形带套在膝盖上方，微屈髋膝", "向一侧迈一小步", "后脚跟上并维持弹力带张力，再换方向"],
+    tips: ["小步移动，比刻意跨大步容易保持稳定"], mistakes: ["膝盖向内塌", "每一步把脚完全并拢"], breath: "保持自然呼吸" },
+  { id: "elliptical", name: "椭圆机", en: "Elliptical Trainer", aliases: ["太空漫步机", "椭圆仪"],
+    cat: "cardio", group: "有氧", level: 1, met: 5, equip: "椭圆机", target: ["心肺", "下肢"],
+    steps: ["握稳扶手，双脚踩上踏板", "从低阻力和慢节奏开始", "结束时逐渐放慢，等踏板停稳再下来"],
+    tips: ["保持躯干稳定，阻力和速度分开调整"], mistakes: ["上机即用高阻力", "踏板移动时下机"], breath: "保持连续、自然的呼吸" },
+  { id: "incline_treadmill_walk", name: "跑步机坡走", en: "Incline Treadmill Walk", aliases: ["坡走", "爬坡", "坡度走", "坡度快走"],
+    cat: "cardio", group: "有氧", level: 1, met: 5.3, equip: "跑步机", target: ["心肺", "腿臀"],
+    steps: ["用平坡慢走开始，按说明佩戴安全夹", "逐步加坡，速度以步态稳定为准", "结束前先降低坡度和速度"],
+    tips: ["如果必须一直拉扶手才能跟上，降低设置"], mistakes: ["同时大幅调高速度和坡度", "脚下未停就跳下跑带"], breath: "自然呼吸，可用能否说短句判断强度是否过高" },
+  { id: "rowing_erg", name: "划船机", en: "Rowing Ergometer", aliases: ["有氧划船", "RowErg"],
+    cat: "cardio", group: "有氧", level: 2, met: 5, equip: "划船机", target: ["心肺", "腿部", "背部"],
+    steps: ["调好脚带，双手握柄，从屈膝位开始", "先蹬腿，再伸髋，最后把手柄拉近下胸", "先伸手，再从髋部前倾，最后屈膝回到起点"],
+    tips: ["先练顺序，再加速度和阻力"], mistakes: ["一开始就弯肘猛拉", "手柄还没过膝就屈膝"], breath: "保持自然呼吸，避免憋气" },
+  { id: "stairmill", name: "楼梯机", en: "Stair Treadmill", aliases: ["爬楼机", "登阶机", "滚梯机"],
+    cat: "cardio", group: "有氧", level: 2, met: 9.3, equip: "楼梯机", target: ["心肺", "臀腿", "小腿"],
+    steps: ["按器械说明上机并选低速度", "逐级踩稳，保持节奏", "减速并停稳后下机"],
+    tips: ["需要时用扶手保持平衡，节奏以踏步稳定为准"], mistakes: ["速度太快导致踏空", "依靠扶手托着上身追速度"], breath: "持续自然呼吸" },
+  { id: "bird_dog", name: "鸟狗式", en: "Bird Dog", aliases: ["对侧伸展", "四点跪姿对侧伸展"],
+    cat: "core", group: "核心", level: 1, met: 3, equip: "徒手＋瑜伽垫", target: ["核心稳定", "臀大肌", "背部"],
+    steps: ["四点跪姿，手在肩下，膝在髋下", "缓慢伸出一侧手臂和对侧腿，骨盆保持水平", "收回后换边，也可先只伸腿"],
+    tips: ["伸向远处，幅度以腰背稳定为准"], mistakes: ["抬腿太高而塌腰", "身体向一侧翻转"], breath: "伸出时呼气，收回时吸气" },
+  { id: "suitcase_carry", name: "单侧提重行走", en: "Suitcase Carry", aliases: ["手提箱行走", "单侧农夫走"],
+    cat: "func", group: "功能性", level: 1, met: 3.5, equip: "哑铃或壶铃", target: ["核心抗侧屈", "握力", "斜方肌"],
+    steps: ["一手提起重量，双肩放平", "沿安全路线小步行走", "将重量放稳后换手"],
+    tips: ["选择能保持躯干直立的重量"], mistakes: ["上身向提重侧歪斜", "耸肩或快速转向"], breath: "全程正常呼吸" },
+  { id: "band_shoulder_external_rotation", name: "弹力带肩外旋", en: "Band Shoulder External Rotation", aliases: ["肩袖外旋", "弹力带外旋"],
+    cat: "strength", group: "肩部", level: 1, met: 3.5, equip: "弹力带", target: ["肩袖", "冈下肌"],
+    steps: ["将弹力带固定在肘部高度，侧身站稳", "肘贴身、屈肘，以肩部转动让前臂向外", "稳住肘的位置，慢慢收回"],
+    tips: ["用轻阻力，在可控范围内做"], mistakes: ["转动整个躯干", "提肩或让肘离开身体"], breath: "向外呼气，收回吸气" },
+  { id: "open_book_rotation", name: "侧卧开书式", en: "Open Book Thoracic Rotation", aliases: ["开书式", "胸椎旋转"],
+    cat: "stretch", group: "上背活动", level: 1, met: 2.3, equip: "瑜伽垫", target: ["胸椎", "胸部"],
+    steps: ["侧卧屈髋屈膝，两臂向前伸", "保持双膝叠放，上侧手臂缓慢向另一边打开", "回到起点后换边"],
+    tips: ["转到舒适范围即可"], mistakes: ["强压手臂贴地", "上侧膝跟着翻开"], breath: "打开时自然呼气，回位时吸气" },
+  { id: "cat_cow", name: "猫牛式", en: "Cat Cow", aliases: ["猫式", "四点跪脊柱活动"],
+    cat: "stretch", group: "脊柱活动", level: 1, met: 2.3, equip: "瑜伽垫", target: ["脊柱活动度"],
+    steps: ["四点跪姿，手在肩下，膝在髋下", "轻轻拱背并低头", "回到中位，再向相反方向缓慢活动"],
+    tips: ["随呼吸做小幅度活动"], mistakes: ["用力甩头", "追求极限幅度"], breath: "拱背呼气，回展吸气" },
+  { id: "ankle_knee_to_wall", name: "踝关节触墙", en: "Knee-to-wall Ankle Mobilization", aliases: ["膝碰墙", "脚踝背屈", "踝背屈"],
+    cat: "stretch", group: "踝部活动", level: 1, met: 2.3, equip: "墙壁", target: ["踝关节活动度", "小腿"],
+    steps: ["面对墙站立，一脚在前", "保持前脚跟着地，让膝盖沿脚尖方向靠向墙面", "慢慢回到起点，再换侧"],
+    tips: ["先把脚放近墙，逐步找到合适的距离"], mistakes: ["脚跟抬离地面", "膝盖向内倒"], breath: "保持自然呼吸" }
+].map(exercise => ({ ...exercise, guideOnly: true })));
+
 /* ============ 工具函数 ============ */
 window.findEx = function (id) { return window.EXERCISES.find(e => e.id === id) || null; };
 /* MET 消耗公式：kcal = MET × 3.5 × 体重kg ÷ 200 × 分钟 */
 window.exKcal = function (ex, weightKg, minutes) {
   return Math.round(ex.met * 3.5 * weightKg / 200 * minutes);
 };
-window.searchExercises = function (kw) {
-  kw = (kw || "").trim().toLowerCase();
-  if (!kw) return window.EXERCISES;
-  return window.EXERCISES.filter(e =>
-    [e.name, e.en, e.group, e.cat, (e.target||[]).join(" ")].join(" ").toLowerCase().includes(kw) ||
-    (e.target || []).some(t => t.includes(kw))
-  );
+window.EX_EQUIPMENT = [
+  { id: "body", name: "徒手或瑜伽垫", match: /^(?:徒手(?:[\/＋]瑜伽垫)?|瑜伽垫|墙壁|墙\/椅子|门框\/墙|桌沿\/椅子|椅子\/床沿)$/ },
+  { id: "dumbbell", name: "哑铃", match: /哑铃/ },
+  { id: "barbell", name: "杠铃", match: /杠铃/ },
+  { id: "band", name: "弹力带", match: /弹力带/ },
+  { id: "machine", name: "健身房器械", match: /器械|龙门架|机(?:$|[＋+/、])/ },
+  { id: "kettlebell", name: "壶铃", match: /壶铃/ }
+];
+const exerciseAliases = {
+  leg_press: ["腿举", "腿推", "倒蹬", "leg press"],
+  seated_hip_abduction: ["髋外展", "髋外展机", "外展机"],
+  db_rdl: ["RDL", "直腿硬拉"],
+  stairs: ["爬楼", "走楼梯", "登楼"]
 };
+window.searchExercises = function (query, { cat = "all", equip = "all" } = {}) {
+  const terms = (query || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const equipment = window.EX_EQUIPMENT.find(item => item.id === equip);
+  return window.EXERCISES.filter(e => {
+    if (cat !== "all" && e.cat !== cat) return false;
+    if (equipment && !equipment.match.test(e.equip)) return false;
+    const kind = window.EX_CATS.find(c => c.id === e.cat)?.name || "";
+    const tags = [e.name, e.en, e.group, e.cat, kind, e.equip, ...e.target,
+      ...(e.aliases || []), ...(exerciseAliases[e.id] || [])].join(" ").toLowerCase();
+    return terms.every(term => tags.includes(term));
+  });
+};
+

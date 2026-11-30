@@ -725,7 +725,13 @@
      ============================================================ */
   window.FitUI = {
     _fcat: "all", _meal: null,
-    exSearch(v) { const el = $("#ex-list"); if (el) el.innerHTML = window.Views.exListHTML(v); },
+    exerciseFilter: { query: "", cat: "all", equip: "all", limit: 24 },
+    exSearch(value) { this.updateExercises({ query: value, limit: 24 }); },
+    updateExercises(changes) {
+      Object.assign(this.exerciseFilter, changes);
+      const list = $("#ex-list");
+      if (list) list.innerHTML = window.Views.exListHTML(this.exerciseFilter);
+    },
     foodSearch(v) { const el = $("#food-results"); if (el) el.innerHTML = window.Views.foodResultsHTML(this._fcat, v); },
     /* 自由拍照：想拍就拍，一天可多张（可选补记日期） */
     photoFile(input) {
@@ -945,7 +951,10 @@
         if (!title || title.length > 36) return A.toast("请填写训练名称（最多36字）", true);
         const exercises = Array.from($("#custom-exercises").children, row => {
           const value = field => row.querySelector(`[data-field=${field}]`).value.trim();
-          return { name: value("name"), sets: +value("sets"), reps: +value("reps"), rest: value("rest") === "" ? NaN : +value("rest") };
+          const name = value("name");
+          const restInput = value("rest");
+          const match = window.EXERCISES.find(e => e.name === name);
+          return { name, ex: match?.id, sets: +value("sets"), reps: +value("reps"), rest: restInput === "" ? NaN : +restInput };
         });
         if (!exercises.length || exercises.some(({ name, sets, reps, rest }) => !name || name.length > 36 ||
           !Number.isInteger(sets) || sets < 1 || sets > 10 || !Number.isInteger(reps) || reps < 1 || reps > 100 ||
@@ -984,6 +993,13 @@
         A.closeSheet(); A.render(); A.toast("已记录 " + name + " · " + min + "分钟 ✓", true);
         break;
       }
+      case "fitnessSection":
+        A.S.ui.fitSection = arg === "library" ? "library" : "courses";
+        store.save(); A.render();
+        break;
+      case "exerciseMore":
+        FitUI.updateExercises({ limit: FitUI.exerciseFilter.limit + 24 });
+        break;
       case "courseCat": {
         A.S.ui.courseCat = el.dataset.v;
         document.querySelectorAll("#course-chips .chip").forEach(c => c.classList.toggle("on", c.dataset.v === el.dataset.v));

@@ -365,6 +365,7 @@ window.Views = (function () {
       const cat = ex.cat || "strength";
       return `<div class="exa-ic ${cat} exa-photo" style="width:44px;height:44px"><img src="${img}" alt="" loading="lazy"></div>`;
     }
+    if (ex?.guideOnly) return `<span aria-hidden="true">${window.EX_CATS.find(cat => cat.id === ex.cat)?.icon || "🏋️"}</span>`;
     return window.ExAnim ? window.ExAnim.icon(ex) : "🏋️";
   }
   function stars(lv) { return "★".repeat(lv) + "☆".repeat(3 - lv); }
@@ -511,7 +512,7 @@ window.Views = (function () {
           <div class="coach-tip"><span class="ci">🏋️</span><span class="ct">选好「每周练几次」，AI 自动帮你排好<b>三分化 / 四分化 / 五分化</b>课表：每天练哪个部位、做哪些动作、几组几次、用多重，全部安排好。</span></div>
         </div>
         <div class="card">
-          <div class="coach-tip"><span class="ci">🍎</span><span class="ct">200种食物卡路里库 · 59个动作教学（含视频示范）<br>饮水提醒 · AI健康教练 · <b>纯本地离线，数据只在你手机里</b></span></div>
+          <div class="coach-tip"><span class="ci">🍎</span><span class="ct">${window.allFoods().length}种食物 · ${window.EXERCISES.length}个训练动作<br>饮水提醒 · AI健康教练 · <b>纯本地离线，数据只在你手机里</b></span></div>
         </div>
         <div style="margin-top:auto"></div>
         <button class="btn" data-action="obNext">开始塑造自己 🔥</button>`;
@@ -842,7 +843,7 @@ window.Views = (function () {
   function customExerciseRow(exercise = { name: "", sets: 3, reps: 12, rest: 60 }) {
     return `<div class="custom-exercise">
       <div class="custom-exercise-head">
-        <label>动作<input type="text" data-field="name" maxlength="36" placeholder="如：哑铃深蹲" value="${esc(exercise.name)}"></label>
+        <label>动作<input type="text" data-field="name" list="custom-exercise-suggestions" maxlength="36" placeholder="选择或输入动作" value="${esc(exercise.name)}"></label>
         <button type="button" class="editor-close" data-action="customExerciseRemove" aria-label="移除此动作">×</button>
       </div>
       <div class="custom-exercise-values">
@@ -861,6 +862,9 @@ window.Views = (function () {
       <p class="small">保存后，每个${WDN[wd]}都用这份安排。</p>
       <label class="fl" for="custom-title">训练名称</label>
       <input type="text" id="custom-title" maxlength="36" placeholder="如：臀腿力量" value="${custom ? esc(day.title) : ""}">
+      <datalist id="custom-exercise-suggestions">${window.EXERCISES
+        .filter(e => e.cat === "strength" || e.cat === "core" || e.cat === "func")
+        .map(e => `<option value="${esc(e.name)}">${esc(e.equip)}</option>`).join("")}</datalist>
       <div id="custom-exercises">${custom ? day.exercises.map(customExerciseRow).join("") : customExerciseRow()}</div>
       <button class="btn ghost small" data-action="customExerciseAdd">＋ 添加动作</button>
       <div class="editor-actions">
@@ -889,21 +893,41 @@ window.Views = (function () {
   function fitness() {
     const wd = window.App.weekdayIdx();
     const dayPlan = window.App.dayPlan(wd);
+    const ui = window.App.S.ui;
+    const library = ui.fitSection === "library";
+    const courseCat = ui.courseCat || "all";
+    const ex = window.FitUI.exerciseFilter;
     return `
     <div class="topbar"><h1>训练</h1></div>
     <div class="page">
       ${todayTrainingCard(dayPlan, window.App.S.profile.weight)}
-      <div class="chips" id="course-chips">
-        <span class="chip on" data-action="courseCat" data-v="all">全部课程</span>
-        ${window.COURSE_CATS.map(c => `<span class="chip" data-action="courseCat" data-v="${c.id}">${c.icon} ${c.name}</span>`).join("")}
+      <div class="seg" aria-label="训练资源">
+        <button class="${library ? "" : "on"}" aria-pressed="${!library}" data-action="fitnessSection|courses">训练课程</button>
+        <button class="${library ? "on" : ""}" aria-pressed="${library}" data-action="fitnessSection|library">动作库 · ${window.EXERCISES.length}</button>
       </div>
-      <div id="course-list">${courseListHTML("all")}</div>
+      ${library ? `
+        <div class="searchbar"><input type="text" id="ex-search" aria-label="搜索动作" placeholder="搜名称、别名、部位或器械" value="${esc(ex.query)}" oninput="FitUI.exSearch(this.value)"></div>
+        <div class="exercise-filters">
+          <select aria-label="动作类别" onchange="FitUI.updateExercises({cat:this.value,limit:24})">
+            <option value="all">全部类别</option>
+            ${window.EX_CATS.map(c => `<option value="${c.id}" ${c.id === ex.cat ? "selected" : ""}>${c.name}</option>`).join("")}
+          </select>
+          <select aria-label="器械" onchange="FitUI.updateExercises({equip:this.value,limit:24})">
+            <option value="all">全部器械</option>
+            ${window.EX_EQUIPMENT.map(e => `<option value="${e.id}" ${e.id === ex.equip ? "selected" : ""}>${e.name}</option>`).join("")}
+          </select>
+        </div>
+        <div id="ex-list">${exListHTML(ex)}</div>
+      ` : `
+      <div class="chips" id="course-chips">
+        <span class="chip ${courseCat === "all" ? "on" : ""}" data-action="courseCat" data-v="all">全部课程</span>
+        ${window.COURSE_CATS.map(c => `<span class="chip ${c.id === courseCat ? "on" : ""}" data-action="courseCat" data-v="${c.id}">${c.icon} ${c.name}</span>`).join("")}
+      </div>
+      <div id="course-list">${courseListHTML(courseCat)}</div>
 
       <div class="divider"></div>
       <button class="btn ghost" data-action="nav|func_videos" style="width:100%;margin-bottom:10px">📺 B站跟练视频（帕梅拉/瘦腿/瘦臂/马甲线）</button>
-      <h3 style="font-size:15px;margin:4px 0 10px">📚 动作教学库（${window.EXERCISES.length}个 · 含视频示范）</h3>
-      <div class="searchbar"><input type="text" id="ex-search" placeholder="搜索动作 / 部位 / 器械，如：深蹲、臀、哑铃" oninput="FitUI.exSearch(this.value)"></div>
-      <div id="ex-list">${exListHTML("")}</div>
+      `}
     </div>`;
   }
   function courseListHTML(cat) {
@@ -919,15 +943,17 @@ window.Views = (function () {
       </div>`;
     }).join("");
   }
-  function exListHTML(kw) {
-    const list = window.searchExercises(kw).slice(0, 40);
+  function exListHTML({ query = "", cat = "all", equip = "all", limit = 24 } = {}) {
+    const list = window.searchExercises(query, { cat, equip });
     if (!list.length) return `<div class="empty-tip">没有找到相关动作，换个关键词试试</div>`;
-    return list.map(e => `
-      <div class="exrow" data-action="ex" data-id="${e.id}">
+    const items = list.slice(0, limit).map(e => `
+      <button type="button" class="exrow library-exercise" data-action="ex" data-id="${e.id}">
         <div class="ex-ic">${exIcon(e)}</div>
-        <div class="ex-mid"><b>${e.name}</b><div class="ex-meta">${e.target.join(" · ")} · ${lvName(e.level)}</div></div>
+        <div class="ex-mid"><b>${e.name}</b><div class="ex-meta">${e.equip} · ${e.target.join(" · ")}</div></div>
         <span class="ex-arrow">›</span>
-      </div>`).join("");
+      </button>`).join("");
+    return `<p class="small exercise-count" role="status">${list.length} 个动作</p>${items}
+      ${list.length > limit ? `<button type="button" class="btn ghost" data-action="exerciseMore">查看更多（剩 ${list.length - limit} 个）</button>` : ""}`;
   }
 
   /* ================= 课程详情 ================= */
@@ -1009,8 +1035,10 @@ window.Views = (function () {
         <div class="exhero-note">▶ 动图演示 · 静态帧为准 · © Gym visual (gymvisual.com)</div>`;
     } else if (img) {
       hero = `<div class="exhero"><img src="${img}" alt="${esc(e.name)} 动作演示" loading="lazy"></div>`;
-    } else {
+    } else if (!e.guideOnly) {
       hero = `<div class="exhero exhero-fallback">${window.ExAnim ? window.ExAnim.demo(e, { w: 210, h: 190 }) : ""}</div>`;
+    } else {
+      hero = "";
     }
     return `
     <div class="topbar"><button class="back" data-action="back">‹</button><h1>${e.name}</h1></div>
@@ -1021,11 +1049,10 @@ window.Views = (function () {
         <div class="ed-tags">
           <span class="pill o">🎯 ${e.target.join("·")}</span>
           <span class="pill b">🧰 ${e.equip}</span>
-          <span class="pill g">🔥10分钟约${kcal10}kcal</span>
+          ${e.guideOnly ? "" : `<span class="pill g">🔥10分钟约${kcal10}kcal</span>`}
           <span class="pill k">⭐ ${lvName(e.level)}</span>
         </div>
-        <div class="ed-desc">通过「${e.target[0]}」主导的${e.group}训练动作，配合下面的步骤与要点把动作做标准，再看视频对照真人示范。</div>
-        <div class="ed-muscle">${muscleSVG(e.target)}</div>
+        ${e.guideOnly ? `<div class="ed-desc">${e.en}</div>` : `<div class="ed-muscle">${muscleSVG(e.target)}</div>`}
       </div>
 
       <div class="ex-cols">
@@ -1046,11 +1073,11 @@ window.Views = (function () {
         ${videoBlock(e)}
       </div>
 
-      <div class="card"><h3>📊 常见安排</h3>
+      ${e.rx ? `<div class="card"><h3>📊 常见安排</h3>
         <div class="meal-line"><span class="mn">新手</span><span class="mk">${e.rx.beginner}</span></div>
         <div class="meal-line"><span class="mn">进阶</span><span class="mk">${e.rx.adv}</span></div>
-      </div>
-      <button class="btn" data-action="startSingle" data-id="${e.id}" style="margin-bottom:16px">开始单动作训练 ▶（3组×40秒）</button>
+      </div>` : ""}
+      ${e.guideOnly ? "" : `<button class="btn" data-action="startSingle" data-id="${e.id}" style="margin-bottom:16px">开始单动作训练 ▶（3组×40秒）</button>`}
     </div>`;
   }
 
