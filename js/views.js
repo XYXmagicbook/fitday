@@ -487,11 +487,11 @@ window.Views = (function () {
   /* ---------- 力量日估算 ---------- */
   function dayEst(day, weightKg) {
     if (!day.exercises) return null;
-    let sec = 300; /* 热身+放松 */
+    let sec = day.custom ? 0 : 300; /* 系统课表包含热身和放松 */
     let kcal = 0;
     day.exercises.forEach(b => {
       const ex = window.findEx(b.ex);
-      const per = b.rest || 60;
+      const per = b.rest ?? 60;
       sec += b.sets * (45 + per);
       if (ex) kcal += window.exKcal(ex, weightKg, b.sets * 45 / 60);
       kcal += b.sets * per / 60 * (2 * 3.5 * weightKg / 200);
@@ -531,7 +531,7 @@ window.Views = (function () {
         </div>`;
     } else if (step === 2) {
       const obDays = String(ob.days || "1,3,5").split(",").map(s => parseInt(s, 10)).filter(n => n >= 0 && n <= 6);
-      const splitHint = { 2: "全身A/B交替", 3: "女生三分化", 4: "四分化", 5: "五分化", 6: "六练混合循环" }[Math.min(6, Math.max(2, obDays.length))] || "";
+      const splitHint = { 2: "全身A/B交替", 3: "三分化", 4: "四分化", 5: "五分化", 6: "六练混合循环" }[Math.min(6, Math.max(2, obDays.length))] || "";
       const dts = ob.dayTimes || {};
       const PERIODS = [["morning", "🌅早"], ["midday", "☀️午"], ["evening", "🌆傍晚"], ["night", "🌙晚"]];
       const dayRows = obDays.length ? obDays.map(wd => `
@@ -589,22 +589,14 @@ window.Views = (function () {
       const plan = window._obPlan || (window.App.S && window.App.S.plan) || {};
       body = `
         <div class="ob-title">你的计划已就绪！🎉</div>
-        <div class="ob-sub">${plan.splitName} · 每周${plan.daysPerWeek}练 · ${plan.intake}kcal/天</div>
-        <div class="card"><div class="split-grid">
-          ${plan.week.map(d => {
-            const fm = window.FitEngine.FOCUS_META[d.focus] || {};
-            return `<div class="split-cell ${fm.color || ""} ${d.wd === (new Date().getDay() === 0 ? 6 : new Date().getDay() - 1) ? "today" : ""}">
-              <span class="sc-d">${WDN[d.wd].slice(1)}</span><span class="sc-t">${fm.short || d.short || "休"}</span>
-              <span class="sc-n">${d.type === "strength" ? d.exercises.length + "动作" : d.type === "cardio" ? "有氧" : d.type === "active" ? "恢复" : "休息"}</span></div>`;
-          }).join("")}
-        </div></div>
+        <div class="ob-sub">${plan.splitName.replace(/^女生三分化/, "三分化")} · 每周${plan.daysPerWeek}练 · ${plan.intake}kcal/天</div>
+        <div class="card">${weekGrid(plan.week, window.App.weekdayIdx())}</div>
         <div class="card"><div class="bignums">
           <div class="bn"><b>${plan.intake}</b><div class="u">kcal</div><div class="ml">每日摄入</div></div>
           <div class="bn"><b>${plan.protein}<span class="u">g</span></b><div class="ml">蛋白质</div></div>
           <div class="bn"><b>${plan.water}</b><div class="u">ml</div><div class="ml">每日饮水</div></div>
         </div></div>
-        <div class="card"><h3>📅 点开任何一天，动作都排好了</h3>
-          <div class="small" style="line-height:1.8">比如周一的【${(plan.week[0].exercises ? (window.findEx(plan.week[0].exercises[0].ex) || {}).name : "——")}】开始，每个动作都带<b>组数×次数+组间休息+起始重量</b>，照着练就行，不用自己挑动作。</div></div>
+        <p class="small">点开上面任意一天，查看训练动作、组数和组间休息。</p>
         <button class="btn green" data-action="obFinish">开启我的每一天 🔥</button>`;
     }
     const stepDots = step >= 1 && step <= 3 ? `<div class="ob-step"><i class="${step >= 1 ? "on" : ""}"></i><i class="${step >= 2 ? "on" : ""}"></i><i class="${step >= 3 ? "on" : ""}"></i></div>` : "";
@@ -648,9 +640,43 @@ window.Views = (function () {
       <button class="btn small ghost" data-action="openCycle">详情</button>
     </div>`;
   }
+  function weekGrid(week, todayWd, weight) {
+    return `<div class="split-grid">${week.map(day => {
+      const fm = window.FitEngine.FOCUS_META[day.focus] || {};
+      const est = weight && dayEst(day, weight);
+      const detail = day.type === "strength" ? (est ? est.min + "分" : day.exercises.length + "动作")
+        : day.type === "cardio" ? "有氧" : day.type === "active" ? "恢复" : "休息";
+      return `<button type="button" class="split-cell ${fm.color || ""} ${day.wd === todayWd ? "today" : ""}"
+        data-action="planDay" data-wd="${day.wd}" aria-label="${WDN[day.wd]} · ${esc(day.title)}">
+        <span class="sc-d">${WDN[day.wd].slice(1)}</span>
+        <span class="sc-t">${day.custom && day.type === "strength" ? "自订" : fm.short || "休"}</span>
+        <span class="sc-n">${detail}</span></button>`;
+    }).join("")}</div>`;
+  }
+
+  function todayTrainingCard(day, weight, workoutMinutes) {
+    const training = day.type === "strength" || day.type === "cardio";
+    const est = dayEst(day, weight);
+    const course = day.type === "cardio" ? window.findCourse(day.courseId) : null;
+    const duration = est?.min || (course ? window.courseStats(course, weight).min : null);
+    const detail = [duration ? "约" + duration + "分钟" : "", est ? est.count + "个动作" : "", day.time || ""]
+      .filter(Boolean).join(" · ");
+    const action = day.type === "strength" ? "startPlanDay|" + day.wd : "startCourse|" + day.courseId;
+    return `<section class="card today-focus">
+      <div class="today-focus-head"><span>${training ? "今日训练" : "今日安排"}</span><button class="more" data-action="nav|plan">本周计划 ›</button></div>
+      <h2>${training ? esc(day.title) : "今天休息"}</h2>
+      <p class="small">${training ? esc(detail) : day.type === "active" ? "可选恢复活动：散步或拉伸" : "今天没有安排训练"}
+        ${workoutMinutes ? `<span class="today-done">已记 ${Math.round(workoutMinutes)} 分钟</span>` : ""}</p>
+      <div class="today-focus-actions">
+        ${training ? `<button class="btn" data-action="${action}">开始训练</button>` : ""}
+        <button class="btn ghost" data-action="customPlanOpen|${day.wd}">${day.custom ? "编辑我的安排" : "自定义训练"}</button>
+      </div>
+    </section>`;
+  }
+
   function home() {
     const app = window.App;
-    const S = app.S, plan = S.plan, p = S.profile;
+    const S = app.S, plan = app.trainingPlan(), p = S.profile;
     const today = app.todayLog();
     const wd = app.weekdayIdx();
     const dayPlan = plan.week[wd];
@@ -666,13 +692,6 @@ window.Views = (function () {
     const band = st.band;
     const inBand = s.diet >= band[0] && s.diet <= band[1];
     const streak = app.streakObj();
-    const done = s.workout > 0;
-    const fm = window.FitEngine.FOCUS_META[dayPlan.focus] || {};
-
-    let goBtn = "";
-    if (dayPlan.type === "strength") goBtn = `<button class="btn small ${done ? "ghost" : ""}" data-action="startPlanDay" data-wd="${wd}">${done ? "再练一次 💪" : "开始训练 ▶"}</button>`;
-    else if (dayPlan.type === "cardio") goBtn = `<button class="btn small ${done ? "ghost" : ""}" data-action="startCourse" data-id="${dayPlan.courseId}">${done ? "再来一次 💪" : "开始训练 ▶"}</button>`;
-    else goBtn = `<button class="btn small ghost" data-action="startCourse" data-id="w16_recovery">做个恢复日 🧘</button>`;
 
     return `
     <div class="home-wrap">
@@ -680,6 +699,12 @@ window.Views = (function () {
       <div class="avatar" data-action="avatarOpen">${avatarHTML(p)}</div>
       <div class="who"><b>${hello}，${esc(p.name || "FitDayer")}</b>${goalTag(plan.goal)}</div>
       <div class="streak"><b>${streak.days}</b>连续打卡(天)</div>
+    </div>
+    ${todayTrainingCard(dayPlan, p.weight, s.workout)}
+    <div class="today-log-actions" aria-label="快速记录">
+      <button data-action="workoutLogOpen"><span>🏃</span>记运动</button>
+      <button data-action="nav|diet"><span>🍎</span>记饮食</button>
+      <button data-action="nav|water"><span>💧</span>记饮水</button>
     </div>
     <div class="mascot-card">
       <div class="mascot">${mascotSVG(theme.id, "home")}</div>
@@ -702,15 +727,6 @@ window.Views = (function () {
       <button data-action="nav|report"><span class="si">📏</span>体型追踪<br><span class="ss">体重·围度曲线</span></button>
     </div>
 
-    <div class="card today-course">
-      <div class="tc-info">
-        <b>${fm.short ? fm.short + " " : ""}${dayPlan.title}</b>
-        <div class="tc-meta">${est ? est.min + "分钟 · 约" + est.kcal + "kcal · " + est.count + "个动作 · " : ""}${dayPlan.time ? "安排在 " + dayPlan.time : "自由安排"}</div>
-        ${goBtn}
-      </div>
-      <button class="go ${done ? "done" : ""}" data-action="${dayPlan.type === "strength" ? `startPlanDay|${wd}` : dayPlan.type === "cardio" ? `startCourse|${dayPlan.courseId}` : "nav|plan"}">${done ? "✓" : "GO"}</button>
-    </div>
-
     <div class="card tasks">
       <h3>✅ 今日任务 <button class="more" data-action="nav|plan">查看计划 ›</button></h3>
       ${st.tasks.map(t => `
@@ -723,24 +739,19 @@ window.Views = (function () {
     <div class="card">
       <h3>🤖 AI教练说</h3>
       ${window.FitEngine.coachDaily(today, plan, S.profile, streak, cyc).map(t => `
-        <div class="coach-tip" style="margin-bottom:8px"><span class="ci">${t.icon}</span><span class="ct">${t.text}</span></div>`).join("")}
+        <div class="coach-tip" style="margin-bottom:8px"><span class="ci">${t.icon}</span><span class="ct">${esc(t.text)}</span></div>`).join("")}
       <button class="btn small ghost" data-action="nav|coach">和教练聊聊 ›</button>
     </div>
 
-    <div class="quick">
-      <button data-action="nav|fitness"><span class="qi" style="background:var(--orange-bg);color:var(--orange)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h2m16 0h2M6 8v8m12-8v8M4 9.5v5m16-5v5M8 12h8"/></svg></span>开始训练</button>
-      <button data-action="nav|diet"><span class="qi" style="background:var(--green-bg);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 11a8 8 0 0 1 16 0Zm0 0h16M6 11v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7M12 3V1.5"/></svg></span>记录饮食</button>
-      <button data-action="nav|water"><span class="qi" style="background:var(--blue-bg);color:var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg></span>喝水打卡</button>
-      <button data-action="nav|calendar"><span class="qi" style="background:var(--purple-bg);color:var(--purple)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm4-4v4m8-4v4M3 11h18"/></svg></span>健康日历</button>
-    </div>
     <div class="notice">热量与消耗基于《中国食物成分表》均值与MET代谢当量估算，仅供参考</div>
     </div>`;
   }
 
   /* ================= 计划页 ================= */
   function planView() {
-    const plan = window.App.S.plan;
-    const S = window.App.S;
+    const app = window.App;
+    const plan = app.trainingPlan();
+    const S = app.S;
     const p = S.profile;
     const wd = window.App.weekdayIdx();
     const g = window.FitEngine.GOALS[plan.goal];
@@ -750,18 +761,8 @@ window.Views = (function () {
     <div class="page nofoot">
       <div class="card">
         <h3>🗓 ${plan.splitName} <span class="pill o" style="margin-left:auto">每周${plan.daysPerWeek}练</span> <span class="pill p">${eq.icon} ${eq.name}</span></h3>
-        <div class="split-grid">
-          ${plan.week.map(d => {
-            const fm = window.FitEngine.FOCUS_META[d.focus] || {};
-            const est = dayEst(d, p.weight);
-            return `<div class="split-cell ${fm.color || ""} ${d.type === "rest" ? "rest" : ""} ${d.wd === wd ? "today" : ""}" data-action="planDay" data-wd="${d.wd}">
-              <span class="sc-d">${WDN[d.wd].slice(1)}</span>
-              <span class="sc-t">${fm.short || "休"}</span>
-              <span class="sc-n">${d.type === "strength" ? (est ? est.min + "分" : "") : d.type === "cardio" ? "有氧" : d.type === "active" ? "恢复" : "休息"}</span>
-            </div>`;
-          }).join("")}
-        </div>
-        <div class="small" style="margin-top:10px;line-height:1.7">${plan.splitNote}。点击任意格子查看当天的动作清单（含组数/重量）。</div>
+        ${weekGrid(plan.week, wd, p.weight)}
+        <p class="small">点开任意一天，可以查看动作、自定义训练或设置固定休息。</p>
       </div>
 
       <div class="card"><h3>⬆️ 重量怎么加</h3>
@@ -792,14 +793,20 @@ window.Views = (function () {
   }
 
   /* 当天训练清单 sheet */
-  function sheetPlanDay(wd) {
-    const plan = window.App.S.plan;
-    const p = window.App.S.profile;
-    const d = plan.week[wd];
-    const fm = window.FitEngine.FOCUS_META[d.focus] || {};
+  function sheetPlanDay(wd, preview = false) {
+    const app = window.App;
+    const p = app.S.profile;
+    const d = preview ? app.S.plan.week[wd] : app.dayPlan(wd);
     const est = dayEst(d, p.weight);
+    const start = preview ? "" : d.type === "strength"
+      ? `<button class="btn" data-action="startPlanDay|${wd}">开始这个训练（约${est.min}分钟）</button>`
+      : d.type === "cardio" || (d.type === "active" && d.courseId)
+        ? `<button class="btn" data-action="startCourse|${d.courseId}">${d.type === "cardio" ? "开始这个训练" : "开始拉伸"}</button>`
+        : "";
     let body = "";
-    if (d.type === "strength") {
+    if (d.custom && d.type === "strength") {
+      body = d.exercises.map(b => `<div class="meal-line"><span class="mn">${esc(b.name)}</span><span class="mk">${b.sets}组 × ${b.reps}次 · 休${b.rest}秒</span></div>`).join("");
+    } else if (d.type === "strength") {
       const rx = window.FitEngine.dayPrescriptions(d, p);
       body = `
         <div style="margin:4px 0 10px"><span class="pill k">🎯 ${esc(d.goal)}</span> <span class="pill b">${d.exercises.length}个动作 × ${d.exercises[0].sets}组</span></div>
@@ -809,45 +816,83 @@ window.Views = (function () {
         ${rx.map((b, i) => `
           <div class="wday" style="cursor:default">
             <div class="wd-chip">${i + 1}<b>${b.sets}组</b></div>
-            <div class="w-info"><b data-action="ex" data-id="${b.ex}" style="color:var(--txt)">${b.name} ›</b>
+            <div class="w-info"><b ${preview ? "" : `data-action="ex" data-id="${b.ex}"`} style="color:var(--txt)">${b.name}${preview ? "" : " ›"}</b>
               <div class="w-note">${b.sets}×${b.reps} · 休${b.rest}s · ${b.target}</div>
               <div class="small" style="color:var(--orange);font-weight:700;margin-top:2px">🏋 ${b.weight}</div></div>
           </div>`).join("")}
         <div class="card" style="box-shadow:none;background:var(--green-bg);padding:11px 13px;margin-top:6px">
           <div class="small" style="color:#1E7A5A;line-height:1.6">🌙 <b>拉伸放松：</b>${d.stretches.map(id => { const e = window.findEx(id); return e ? e.name : ""; }).filter(Boolean).join("、")}</div>
         </div>
-        <div class="small" style="margin-top:10px;line-height:1.7">${window.FitEngine.PROGRESS_RULE}</div>
-        <button class="btn" data-action="startPlanDay" data-wd="${wd}" style="margin-top:12px">开始这个训练 ▶（${est.min}分钟·约${est.kcal}kcal）</button>`;
+        <div class="small" style="margin-top:10px;line-height:1.7">${window.FitEngine.PROGRESS_RULE}</div>`;
     } else if (d.type === "cardio") {
       const c = window.findCourse(d.courseId);
       body = `
         <div class="sub" style="margin:2px 0 8px">${c ? c.desc : ""}</div>
-        <button class="btn" data-action="startCourse" data-id="${d.courseId}">开始 ${d.title} ▶</button>
         <div class="small" style="margin-top:8px">不想做这个？换成任意有氧（快走/骑行/跳绳30分钟）都算完成。</div>`;
     } else {
-      body = `
-        <div class="sub" style="margin:2px 0 8px">${d.note}</div>
-        <button class="btn ghost" data-action="startCourse" data-id="w15_stretch_night">做10分钟睡前拉伸 🧘</button>`;
+      body = `<div class="sub" style="margin:2px 0 8px">${esc(d.note)}</div>`;
     }
     return `<div class="grab"></div>
-      <h3 style="margin:4px 0 2px">${fm.icon || ""} 周${WDN[wd].slice(1)} · ${d.title} <span class="small">${d.time || ""}</span></h3>
-      ${body}`;
+      <div class="editor-heading"><h3>${WDN[wd]} · ${esc(d.title)}</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭训练详情">×</button></div>
+      ${d.time ? `<p class="small">${esc(d.time)}</p>` : ""}
+      ${body}
+      ${preview ? "" : `<div class="editor-actions">${start}<button class="btn ghost" data-action="customPlanOpen|${wd}">${d.custom ? "编辑我的安排" : "自定义这一天"}</button></div>`}`;
+  }
+
+  function customExerciseRow(exercise = { name: "", sets: 3, reps: 12, rest: 60 }) {
+    return `<div class="custom-exercise">
+      <div class="custom-exercise-head">
+        <label>动作<input type="text" data-field="name" maxlength="36" placeholder="如：哑铃深蹲" value="${esc(exercise.name)}"></label>
+        <button type="button" class="editor-close" data-action="customExerciseRemove" aria-label="移除此动作">×</button>
+      </div>
+      <div class="custom-exercise-values">
+        <label>组数<input type="number" data-field="sets" min="1" max="10" value="${esc(exercise.sets)}"></label>
+        <label>每组次数<input type="number" data-field="reps" min="1" max="100" value="${esc(exercise.reps)}"></label>
+        <label>休息（秒）<input type="number" data-field="rest" min="0" max="600" value="${esc(exercise.rest)}"></label>
+      </div>
+    </div>`;
+  }
+
+  function sheetCustomPlan(wd) {
+    const day = window.App.dayPlan(wd);
+    const custom = day.custom && day.type === "strength";
+    return `<div class="grab"></div>
+      <div class="editor-heading"><h3>${WDN[wd]}的训练安排</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭自定义训练">×</button></div>
+      <p class="small">保存后，每个${WDN[wd]}都用这份安排。</p>
+      <label class="fl" for="custom-title">训练名称</label>
+      <input type="text" id="custom-title" maxlength="36" placeholder="如：臀腿力量" value="${custom ? esc(day.title) : ""}">
+      <div id="custom-exercises">${custom ? day.exercises.map(customExerciseRow).join("") : customExerciseRow()}</div>
+      <button class="btn ghost small" data-action="customExerciseAdd">＋ 添加动作</button>
+      <div class="editor-actions">
+        <button class="btn" data-action="customPlanSave" data-wd="${wd}">保存训练</button>
+        ${day.type !== "rest" || !day.custom ? `<button class="btn ghost" data-action="customPlanRest" data-wd="${wd}">设为固定休息</button>` : ""}
+        ${day.custom ? `<button class="btn ghost" data-action="customPlanReset" data-wd="${wd}">恢复系统安排</button>` : ""}
+      </div>`;
+  }
+
+  function sheetManualWorkout() {
+    const today = window.App.todayKey();
+    return `<div class="grab"></div>
+      <div class="editor-heading"><h3>记录已完成的运动</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭运动记录">×</button></div>
+      <label class="fl" for="manual-name">运动名称</label>
+      <input type="text" id="manual-name" maxlength="36" placeholder="如：爬楼、椭圆机、功能性训练">
+      <div class="workout-log-fields">
+        <div><label class="fl" for="manual-date">日期</label><input type="date" id="manual-date" value="${today}" max="${today}"></div>
+        <div><label class="fl" for="manual-min">时长（分钟）</label><input type="number" id="manual-min" min="1" max="1440" inputmode="numeric" placeholder="20"></div>
+      </div>
+      <label class="fl" for="manual-note">备注（选填）</label>
+      <textarea id="manual-note" rows="2" maxlength="120" placeholder="比如：练了哪些动作、重量、今天的感受"></textarea>
+      <div class="editor-actions"><button class="btn" data-action="workoutLogSave">保存记录</button></div>`;
   }
 
   /* ================= 训练页（课程+动作库） ================= */
   function fitness() {
     const wd = window.App.weekdayIdx();
-    const dayPlan = window.App.S.plan.week[wd];
-    const isStrength = dayPlan.type === "strength";
+    const dayPlan = window.App.dayPlan(wd);
     return `
     <div class="topbar"><h1>训练</h1></div>
     <div class="page">
-      <div class="card today-course">
-        <div class="tc-info"><b>今日课表 · ${dayPlan.title}</b>
-          <div class="tc-meta">${isStrength ? dayPlan.exercises.length + "个动作已排好，点开看重量安排" : dayPlan.note}</div>
-          <button class="btn small" data-action="${isStrength ? `startPlanDay|${wd}` : dayPlan.type === "cardio" ? `startCourse|${dayPlan.courseId}` : "planDay|" + wd}">${isStrength ? "开始 ▶" : dayPlan.type === "cardio" ? "开始 ▶" : "查看 ›"}</button></div>
-        <button class="go" data-action="${isStrength ? `startPlanDay|${wd}` : dayPlan.type === "cardio" ? `startCourse|${dayPlan.courseId}` : "planDay|" + wd}">GO</button>
-      </div>
+      ${todayTrainingCard(dayPlan, window.App.S.profile.weight)}
       <div class="chips" id="course-chips">
         <span class="chip on" data-action="courseCat" data-v="all">全部课程</span>
         ${window.COURSE_CATS.map(c => `<span class="chip" data-action="courseCat" data-v="${c.id}">${c.icon} ${c.name}</span>`).join("")}
@@ -1497,7 +1542,7 @@ window.Views = (function () {
         <div class="ml-row" data-action="openInstall"><span class="mi">📲</span><span class="mt">安装到手机桌面</span><span class="mv">${isIosLike() ? "iPhone看教程 ›" : "安卓看教程 ›"}</span></div>
         <div class="ml-row" data-action="openFont"><span class="mi">🔠</span><span class="mt">字体大小</span><span class="mv">${{ small: "小", std: "标准", mid: "大", large: "特大", xlarge: "超大" }[S.settings.fontSize || "std"]} ›</span></div>
         ${p.sex === "female" ? `<div class="ml-row" data-action="openCycle"><span class="mi">🌸</span><span class="mt">生理期管理</span><span class="mv">${S.cycles && S.cycles.enabled ? "已开启 ›" : "去设置 ›"}</span></div>` : ""}
-        <div class="ml-row" data-action="nav|plan"><span class="mi">🗓</span><span class="mt">我的分化课表</span><span class="mv">${plan.splitName} ›</span></div>
+        <div class="ml-row" data-action="nav|plan"><span class="mi">🗓</span><span class="mt">我的分化课表</span><span class="mv">${plan.splitName.replace(/^女生三分化/, "三分化")} ›</span></div>
         <div class="ml-row" data-action="editProfile"><span class="mi">👤</span><span class="mt">修改档案 / 目标 / 每周次数</span><span class="mv">›</span></div>
         <div class="ml-row" data-action="openRemind"><span class="mi">⏰</span><span class="mt">提醒设置</span><span class="mv">${S.settings.remind ? "已开启" : "已关闭"} ›</span></div>
         <div class="ml-row" data-action="openData"><span class="mi">💾</span><span class="mt">数据管理（备份/导入）</span><span class="mv">›</span></div>
@@ -1699,8 +1744,9 @@ window.Views = (function () {
     avatarHTML, sheetAvatar, sheetFont, videoBlock, sheetTheme, sheetCycle,
     album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
-    onboard, home, planView, sheetPlanDay, fitness, courseListHTML, exListHTML,
+    onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
     course, exercise, diet, foodResultsHTML, foodRow, water, calendar, dayTag,
     report, coach, me, sheetFood, sheetCustomFood, sheetProfile, sheetRemind, sheetData
   };
 })();
+

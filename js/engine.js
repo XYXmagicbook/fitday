@@ -314,9 +314,9 @@ window.FitEngine = (function () {
     if (days <= 2) return { name: "全身适应·A/B交替", days: 2, note: "全身A/B交替，两次之间尽量隔1-2天",
       order: [T.fullA, T.fullB] };
     if (days === 3) return compact
-      ? { name: "女生三分化·胸/臀腿/背肩", days: 3, note: "你选的日子相邻，AI特意穿插了不同肌群：胸→臀腿→背肩，互不抢恢复",
+      ? { name: "三分化·胸/臀腿/背肩", days: 3, note: "你选的日子相邻，穿插安排不同肌群：胸→臀腿→背肩",
           order: [T.chestTri, T.glutesRear, T.backDelts] }
-      : { name: "女生三分化·胸/背肩/臀腿", days: 3, note: "胸+三头/背+肩前中束/臀腿+肩后束轮换，同一肌群72小时恢复再练，女生塑形黄金分化",
+      : { name: "三分化·胸/背肩/臀腿", days: 3, note: "胸+三头、背+肩前中束、臀腿+肩后束轮换",
           order: [T.chestTri, T.backDelts, T.glutesRear] };
     if (days === 4) return compact
       ? { name: "四分化·胸/臀腿/背/肩", days: 4, note: "你选的日子较密集，AI按上肢→下肢交替排，避免相邻两天练同一区域",
@@ -609,7 +609,8 @@ window.FitEngine = (function () {
       /* 生理期前3天：自动切换为舒缓任务 */
       tasks.push({ key: "train", icon: "🌸", label: "生理期舒缓：" + PHASE_META.menstrual.name + "第" + cyc.periodDay + "天", detail: "拉伸/散步/轻力量任选，状态不好休息也是打卡", done, gentle: true });
     } else if (hasTrain) {
-      tasks.push({ key: "train", icon: "🏃", label: "完成训练：" + dayPlan.title, detail: (dayPlan.time || "") + " · " + (dayPlan.type === "strength" ? dayPlan.exercises.length + "个动作" : "有氧日"), done });
+      const activity = dayPlan.type === "strength" ? dayPlan.exercises.length + "个动作" : "有氧日";
+      tasks.push({ key: "train", icon: "🏃", label: "完成训练：" + dayPlan.title, detail: [dayPlan.time, activity].filter(Boolean).join(" · "), done });
     } else {
       tasks.push({ key: "recover", icon: dayPlan.type === "active" ? "🧘" : "🛌", label: dayPlan.type === "active" ? "主动恢复：拉伸/散步30分钟" : "休息日：好好休息", detail: "恢复也是训练的一部分", done });
     }
@@ -685,7 +686,11 @@ window.FitEngine = (function () {
     }
     if (!tips.length) {
       const dayPlan = plan.week[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1];
-      tips.push({ icon: "✨", text: dayPlan.type === "strength" ? "今天" + dayPlan.title + "（" + (dayPlan.time || "") + "），目标：" + dayPlan.goal + "。" : dayPlan.type === "cardio" ? "今天有氧日：" + dayPlan.title + "。" : "今天" + dayPlan.title + "，恢复也是训练的一部分。" });
+      const text = dayPlan.custom && dayPlan.type === "strength" ? "今天按你安排的「" + dayPlan.title + "」训练。"
+        : dayPlan.type === "strength" ? "今天" + dayPlan.title + "（" + (dayPlan.time || "") + "），目标：" + dayPlan.goal + "。"
+        : dayPlan.type === "cardio" ? "今天有氧日：" + dayPlan.title + "。"
+        : "今天" + dayPlan.title + "，恢复也是训练的一部分。";
+      tips.push({ icon: "✨", text });
     }
     return tips.slice(0, 3);
   }
@@ -725,7 +730,9 @@ window.FitEngine = (function () {
       const d = plan.week[wd];
       let ans = "你的分化：" + plan.splitName + "（每周" + plan.daysPerWeek + "练）。\n";
       if (d.type === "strength") {
-        ans += "今天【" + d.title + "】" + (d.time || "") + "，目标：" + d.goal + "\n" + d.exercises.map((b, i) => (i + 1) + ". " + (window.findEx(b.ex) || {}).name + " " + b.sets + "×" + b.reps).join("\n") + "\n热身：" + d.warmup + "\n去「计划」页点今天格子就能开始。";
+        const moves = d.exercises.map((b, i) => (i + 1) + ". " + (b.name || (window.findEx(b.ex) || {}).name || b.ex) + " " + b.sets + "×" + b.reps).join("\n");
+        ans += "今天【" + d.title + "】" + (d.time || "") + (d.goal ? "，目标：" + d.goal : "") +
+          "\n" + moves + (d.warmup ? "\n热身：" + d.warmup : "") + "\n去「计划」页点今天格子就能开始。";
       } else if (d.type === "cardio") {
         ans += "今天是【" + d.title + "】有氧日" + (d.time || "") + "，" + d.note;
       } else {

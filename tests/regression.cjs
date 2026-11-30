@@ -19,7 +19,7 @@ function boot(saved) {
     setTimeout:()=>0,clearTimeout(){}};
   ctx.window = ctx; vm.createContext(ctx);
   for (const file of ['data-foods','data-exercises','data-courses','data-videos','ex-anim','engine','achievements','views','app']) vm.runInContext(read(`js/${file}.js`),ctx,{filename:`js/${file}.js`});
-  return {ctx,element,getSaved:()=>JSON.parse(stored),click(action){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action}}:null},preventDefault(){}});},finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();}};
+  return {ctx,element,getSaved:()=>JSON.parse(stored),click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();}};
 }
 const profile = {name:'Regression',age:25,height:170,weight:65,sex:'female',goal:'recomp',days:'1,3,5',level:'beginner',activity:'mid',timePref:'evening',equip:'dumbbell',dayTimes:{},dayTimesExact:{}};
 const env = boot();
@@ -47,6 +47,76 @@ const savedSpinner=JSON.parse(JSON.stringify(completed));savedSpinner.profile=nu
 assert.equal(boot(savedSpinner).ctx.App.S.ui.obStep,3);
 const partial=JSON.parse(JSON.stringify(completed));partial.plan=null;partial.logs={'2026-11-01':{water:[{ml:300}]}};
 const recovered=boot(partial);assert.equal(recovered.ctx.App.S.obDone,true);assert.equal(recovered.ctx.App.S.logs['2026-11-01'].water[0].ml,300);
+
+const firstRun = boot();
+firstRun.click('obNext');
+for (const [field, value] of Object.entries({name:'测试档案', age:'24', height:'170', weight:'65'})) {
+  firstRun.element('#ob-' + field).value = value;
+}
+firstRun.click('obSet', {k:'sex', v:'male'});
+assert.match(firstRun.element('#app').innerHTML, /value="测试档案"/);
+assert.match(firstRun.element('#app').innerHTML, /id="ob-weight" value="65"/);
+firstRun.click('obNext');
+firstRun.click('obSet', {k:'goal', v:'recomp'});
+firstRun.click('obNext');
+firstRun.click('obGen');
+firstRun.finish();
+assert.match(firstRun.element('#app').innerHTML, /data-action="planDay" data-wd="1"/);
+assert.doesNotMatch(firstRun.element('#app').innerHTML, /女生三分化/);
+firstRun.click('planDay', {wd:'1'});
+assert.match(firstRun.element('#sheet').innerHTML, /周二 · 胸\+手臂/);
+assert.doesNotMatch(firstRun.element('#sheet').innerHTML, /data-action="startPlanDay/);
+firstRun.click('closeSheet');
+firstRun.click('obFinish');
+
+const app = firstRun.ctx.App;
+app.weekdayIdx = () => 3; // Thursday: exercise on Monday must still use Monday's plan.
+assert.ok(firstRun.element('#app').innerHTML.indexOf('today-log-actions') < firstRun.element('#app').innerHTML.indexOf('mascot-card'));
+firstRun.click('customPlanOpen|0');
+assert.match(firstRun.element('#sheet').innerHTML, /周一的训练安排/);
+firstRun.element('#custom-title').value = '我的自定义力量';
+firstRun.element('#custom-exercises').children = [{
+  querySelector(selector) {
+    const key = selector.match(/data-field=(\w+)/)[1];
+    return { value: {name:'哑铃深蹲',sets:'2',reps:'10',rest:'45'}[key] };
+  }
+}];
+firstRun.click('customPlanSave', {wd:'0'});
+assert.equal(app.dayPlan(0).title, '我的自定义力量');
+assert.equal(app.S.plan.week[0].type, 'active');
+assert.equal(boot(firstRun.getSaved()).ctx.App.dayPlan(0).exercises[0].name, '哑铃深蹲');
+firstRun.click('startPlanDay|0');
+assert.match(firstRun.element('#wo').innerHTML, /我的自定义力量/);
+firstRun.click('woSet', {b:'0', s:'0'});
+assert.match(firstRun.element('#wo-restbar').innerHTML, /哑铃深蹲 下一组/);
+firstRun.click('woSet', {b:'0', s:'1'});
+assert.equal(app.todayLog().workouts[0].courseId, 'custom_0');
+firstRun.click('customPlanRest', {wd:'0'});
+assert.equal(app.dayPlan(0).type, 'rest');
+app.weekdayIdx = () => 0;
+app.render();
+assert.match(firstRun.element('#app').innerHTML, /今天休息/);
+assert.match(firstRun.element('#app').innerHTML, /记运动/);
+firstRun.click('customPlanReset', {wd:'0'});
+assert.equal(app.dayPlan(0).type, 'active');
+
+const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+const priorDate = app.dayKey(yesterday);
+firstRun.click('workoutLogOpen');
+for (const [field, value] of Object.entries({name:'爬楼', min:'20', date:priorDate, note:'实际运动 <20 分钟>'})) {
+  firstRun.element('#manual-' + field).value = value;
+}
+firstRun.element('#manual-min').value = '0';
+firstRun.click('workoutLogSave');
+assert.equal(app.S.logs[priorDate], undefined);
+firstRun.element('#manual-min').value = '20';
+firstRun.click('workoutLogSave');
+const restored = boot(firstRun.getSaved());
+assert.equal(restored.ctx.App.S.logs[priorDate].workouts[0].min, 20);
+restored.click('calDay', {date:priorDate});
+assert.match(restored.element('#sheet').innerHTML, /爬楼/);
+assert.match(restored.element('#sheet').innerHTML, /实际运动 &lt;20 分钟&gt;/);
+
 for(const file of fs.readdirSync(path.join(root,'js')).filter(f=>f.endsWith('.js')))new vm.Script(read('js/'+file),{filename:file});
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
@@ -58,10 +128,10 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=25')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=26')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v25');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v26');
 }
 checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});

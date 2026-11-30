@@ -436,6 +436,42 @@ label.fl { display: block; font-size: 12px; color: var(--sub); margin: 13px 0 6p
 }
 .today-course .go.done { background: var(--green-bg); color: var(--green); box-shadow: none; }
 
+.today-focus { margin: 0 0 12px; border: 1px solid var(--orange); }
+.today-focus-head, .editor-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.today-focus-head { font-size: 13px; font-weight: 700; color: var(--sub); }
+.today-focus-head .more {
+  background: none; border: 0; padding: 6px 0 6px 8px; color: var(--orange);
+  cursor: pointer; font: inherit;
+}
+.today-focus h2 { margin: 4px 0; font-size: 23px; overflow-wrap: anywhere; }
+.today-focus p { margin: 5px 0 13px; }
+.today-done { display: inline-block; margin-left: 6px; color: var(--green); font-weight: 700; }
+.today-focus-actions, .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.today-focus-actions .btn, .editor-actions .btn { flex: 1 1 auto; width: auto; min-height: 44px; }
+.today-log-actions {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px;
+}
+.today-log-actions button, .editor-close {
+  min-height: 44px; border-radius: 14px; border: 0; background: var(--card);
+  color: var(--txt); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.today-log-actions button span { margin-right: 4px; }
+.editor-heading h3 { margin: 0; overflow-wrap: anywhere; }
+.editor-close { min-width: 44px; background: var(--card2); font-size: 20px; flex: none; }
+.editor-actions { margin-top: 14px; }
+.custom-exercise { border: 1px solid var(--card2); border-radius: 14px; padding: 10px; margin: 10px 0; }
+.custom-exercise-head, .custom-exercise-values, .workout-log-fields { display: grid; gap: 8px; }
+.custom-exercise-head { grid-template-columns: minmax(0, 1fr) 44px; align-items: end; }
+.custom-exercise-values { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+.custom-exercise label { display: block; font-size: 12px; color: var(--sub); }
+.custom-exercise input { margin-top: 4px; padding-inline: 9px; }
+.workout-log-fields { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.workout-log-fields input { min-width: 0; }
+.workout-note { display: block; overflow-wrap: anywhere; }
+.split-cell { color: var(--txt); font-family: inherit; min-width: 0; }
+
 .coach-tip { display: flex; gap: 10px; font-size: 13px; line-height: 1.55; }
 .coach-tip .ci { flex: none; font-size: 17px; }
 .coach-tip .ct { color: #4A5063; }
@@ -1082,3 +1118,4 @@ html[data-fs="xlarge"] .meal-block .mh b, html[data-fs="xlarge"] .modal h4, html
 html[data-fs="xlarge"] .today-course .tc-info b, html[data-fs="xlarge"] .stat-grid .sg b { font-size: 19px; }
 html[data-fs="xlarge"] .home-head .who b, html[data-fs="xlarge"] .ed-name { font-size: 24px; }
 html[data-fs="xlarge"] .wo-name { font-size: 33px; }
+

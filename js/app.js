@@ -42,6 +42,16 @@
       return this.S.logs[k];
     },
     weekdayIdx() { const d = new Date().getDay(); return d === 0 ? 6 : d - 1; },
+    dayPlan(wd) {
+      return (this.S.trainingOverrides || {})[wd] || this.S.plan.week[wd];
+    },
+    trainingPlan() {
+      const plan = this.S.plan;
+      const week = plan.week.map(day => this.dayPlan(day.wd));
+      const daysPerWeek = week.filter(day => day.type === "strength").length;
+      const splitName = String(plan.splitName || "训练计划").replace(/^女生三分化/, "三分化");
+      return { ...plan, week, daysPerWeek, splitName };
+    },
     rangeLogs(n) {
       const out = [];
       for (let i = n - 1; i >= 0; i--) {
@@ -124,7 +134,12 @@
       clearTimeout(this._tt);
       this._tt = setTimeout(() => t.classList.add("hidden"), big ? 3200 : 2400);
     },
-    showSheet(html) { $("#sheet").innerHTML = html; $("#sheetwrap").classList.remove("hidden"); },
+    showSheet(html) {
+      const sheet = $("#sheet");
+      sheet.innerHTML = html;
+      $("#sheetwrap").classList.remove("hidden");
+      sheet.scrollTop = 0;
+    },
     closeSheet() { $("#sheetwrap").classList.add("hidden"); },
     showModal(html) { $("#modal").innerHTML = html; $("#modalwrap").classList.remove("hidden"); },
     closeModal() { $("#modalwrap").classList.add("hidden"); },
@@ -186,7 +201,7 @@
         if (sl.time === hm) fire("water-" + sl.time, "该喝水啦💧 补充" + sl.ml + "ml，让身体保持最佳状态");
       });
       if (S.settings.train) {
-        const dp = plan.week[wd];
+        const dp = this.dayPlan(wd);
         if (dp && (dp.type === "strength" || dp.type === "cardio") && dp.time === hm) {
           const cyc = App.cyc();
           if (cyc && cyc.isPeriod && cyc.periodDay <= 2)
@@ -216,34 +231,36 @@
         <button class="btn ghost" data-action="goOnTrain">照常训练</button></div>`);
       this._goOn = goOn;
     },
-    logWorkout(courseId, name, min, kcal, tag, day) {
+    logWorkout(courseId, name, min, kcal, tag, day, details = {}) {
       if (min < 1) return;
-      const log = this.todayLog();
+      const key = details.date || this.todayKey();
+      const log = this.S.logs[key] || (this.S.logs[key] = {});
       if (!log.workouts) log.workouts = [];
-      log.workouts.push({ courseId, name, min: Math.round(min), kcal: Math.round(kcal), tag: tag || "运动", day: day == null ? this.weekdayIdx() : day, t: new Date().toTimeString().slice(0, 5) });
+      const laterEntry = details.manual && key !== this.todayKey();
+      log.workouts.push({ courseId, name, min: Math.round(min), kcal: Math.round(kcal), tag: tag || "运动", day: day == null ? this.weekdayIdx() : day, t: laterEntry ? null : new Date().toTimeString().slice(0, 5), manual: !!details.manual, note: details.note || "" });
       store.save();
     },
     /* 从分化课表开始某个力量日 */
     startPlanDay(wd) {
-      const S = this.S, d = S.plan.week[wd];
+      const d = this.dayPlan(wd);
       if (!d || d.type !== "strength") return;
       const go = () => {
         App.closeModal();
         const course = {
-          id: "split_" + wd, name: d.title, type: "strength",
+          id: (d.custom ? "custom_" : "split_") + wd, name: d.title, type: "strength", custom: d.custom,
           blocks: d.exercises,
-          warmup: [{ ex: "jumping_jack", sec: 180 }, { ex: "squat", sec: 60 }],
-          cooldown: (d.stretches || ["quad_stretch", "hamstring_stretch"]).map(id => ({ ex: id, sec: 45 }))
+          warmup: d.custom ? [] : [{ ex: "jumping_jack", sec: 180 }, { ex: "squat", sec: 60 }],
+          cooldown: d.custom ? [] : (d.stretches || ["quad_stretch", "hamstring_stretch"]).map(id => ({ ex: id, sec: 45 }))
         };
         const focus = window.FitEngine.FOCUS_META[d.focus] || {};
-        startCourseObj(course, focus.short || "力量", wd);
+        startCourseObj(course, d.custom ? "自定义" : focus.short || "力量", wd);
       };
       this.periodGate(go, "w17_period_flow");
     },
     seedCoach() {
       const S = this.S;
       const streak = this.streakObj();
-      const tips = window.FitEngine.coachDaily(this.todayLog(), S.plan, S.profile, streak, this.cyc());
+      const tips = window.FitEngine.coachDaily(this.todayLog(), this.trainingPlan(), S.profile, streak, this.cyc());
       S.coachMsgs = [
         { role: "ai", text: "你好，我是你的 AI 健康教练🔥 我看过你今天的记录了，先说重点：" },
         { role: "ai", text: tips.map(t => t.icon + " " + t.text).join("\n") },
@@ -366,7 +383,7 @@
       course, steps, idx: 0,
       remain: steps.length ? steps[0].sec : 0,
       total: steps.reduce((a, b) => a + b.sec, 0),
-      elapsed: 0, paused: false, done: false,
+      elapsed: 0, startedAt: Date.now(), paused: false, done: false,
       tag: tag || null, wd: wd == null ? App.weekdayIdx() : wd,
       setsDone: course.type === "strength" ? course.blocks.map(b => Array(b.sets).fill(false)) : null,
       rest: null
@@ -481,11 +498,16 @@
     const c = WO.course;
     let min, kcal;
     if (WO.mode === "strength") {
-      const st = window.courseStats(c, App.S.profile.weight);
-      const total = c.blocks.reduce((a, b, i) => a + b.sets, 0);
       const did = WO.setsDone.reduce((a, arr) => a + arr.filter(Boolean).length, 0);
-      const frac = did / (total || 1);
-      min = st.min * frac; kcal = st.kcal * frac;
+      if (c.custom) {
+        min = did ? Math.max(1, Math.round((Date.now() - WO.startedAt) / 60000)) : 0;
+        kcal = 0;
+      } else {
+        const st = window.courseStats(c, App.S.profile.weight);
+        const total = c.blocks.reduce((a, b) => a + b.sets, 0);
+        const frac = did / (total || 1);
+        min = st.min * frac; kcal = st.kcal * frac;
+      }
     } else {
       const st = c.type === "single" ? { kcal: window.exKcal(woEx(c.singleEx), App.S.profile.weight, WO.elapsed / 60) } : window.courseStats(c, App.S.profile.weight);
       const frac = WO.total ? WO.elapsed / WO.total : 0;
@@ -498,7 +520,8 @@
     WO = null;
     App.closeModal();
     App.render();
-    App.toast("训练完成 🔥 已记录 " + Math.round(min) + " 分钟 / " + Math.round(kcal) + " kcal", true);
+    const summary = "训练完成 🔥 已记录 " + Math.round(min) + " 分钟" + (c.custom ? "" : " / " + Math.round(kcal) + " kcal");
+    App.toast(min >= 1 ? summary : "本次训练未产生记录", true);
   }
 
   function woExitConfirm() {
@@ -558,7 +581,7 @@
   function renderWOStrength(el) {
     const c = WO.course;
     el.innerHTML = `
-      <div class="wo-top"><span class="wo-title">${c.name}</span>
+      <div class="wo-top"><span class="wo-title">${window.Views.esc(c.name)}</span>
         <button class="wo-exit" data-action="woExit">‹ 退出</button></div>
       <div id="wo-restbar" style="padding:0 22px">${WO.rest ? restBarHTML() : ""}</div>
       <div class="wo-body">
@@ -568,8 +591,8 @@
           const ex = woEx(b.ex);
           const doneAll = WO.setsDone[bi].every(Boolean);
           return `<div class="wo-exrow ${doneAll ? "resting" : ""}" >
-            <div class="ex-ic">${window.Views.exIcon(ex)}</div>
-            <div class="we-info"><b>${ex ? ex.name : b.ex}</b><span>${b.sets}组 × ${b.reps} · 休${b.rest}s ${ex ? "· " + ex.target.join("·") : ""}</span></div>
+            <div class="ex-ic">${ex ? window.Views.exIcon(ex) : "🏋️"}</div>
+            <div class="we-info"><b>${window.Views.esc(b.name || (ex ? ex.name : b.ex))}</b><span>${b.sets}组 × ${b.reps} · 休${b.rest}s ${ex ? "· " + ex.target.join("·") : ""}</span></div>
             ${ex ? `<button class="setbtn" data-action="woVideo" data-id="${ex.id}" title="看真人示范" style="width:auto;padding:0 9px;font-size:14px">📹</button>` : ""}
             <div class="ws">${WO.setsDone[bi].map((v, si) =>
               `<button class="setbtn ${v ? "on" : ""}" data-action="woSet" data-b="${bi}" data-s="${si}">${si + 1}</button>`).join("")}</div>
@@ -597,7 +620,7 @@
           stroke-dasharray="${C.toFixed(0)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(0)}" transform="rotate(-90 40 40)"/>
         <text x="40" y="46" text-anchor="middle" fill="#C6FF4D" font-size="17" font-weight="800" id="rest-num">${WO.rest.remain}</text>
       </svg>
-      <div style="flex:1;font-size:13px"><b>组间休息</b> · ${WO.rest.sec}s<br><span class="small">休息结束自动响铃 · ${ex ? ex.name : ""} 下一组</span></div>
+      <div style="flex:1;font-size:13px"><b>组间休息</b> · ${WO.rest.sec}s<br><span class="small">休息结束自动响铃 · ${window.Views.esc(WO.rest.name || (ex ? ex.name : ""))} 下一组</span></div>
       <button class="btn small ghost" data-action="woSkipRest">跳过</button>
     </div>`;
   }
@@ -768,6 +791,7 @@
           if (!data.profile || !data.plan) throw new Error("文件格式不对");
           const photos = data.photos || [];
           delete data.photos;
+          if (!data.trainingOverrides) data.trainingOverrides = {};
           App.S = data;
           store.save();
           App.closeSheet();
@@ -789,6 +813,13 @@
   /* ============================================================
      动作分发
      ============================================================ */
+  function captureOnboardingProfile() {
+    if (App.S.ui.obStep !== 1) return;
+    for (const field of ["name", "age", "height", "weight"]) {
+      App.S.ui.obData[field] = $("#ob-" + field).value.trim();
+    }
+  }
+
   function dispatch(action, el) {
     const A = App, V = window.Views, E = window.FitEngine;
     const [act, arg] = action.split("|");
@@ -797,17 +828,16 @@
       /* 引导 */
       case "obNext":
         if (A.S.ui.obStep === 1) {
-          const name = $("#ob-name").value.trim();
-          const age = +$("#ob-age").value, h = +$("#ob-height").value, w = +$("#ob-weight").value;
+          captureOnboardingProfile();
+          const { name, age, height, weight } = A.S.ui.obData;
           if (!name) return A.toast("先告诉我你的昵称吧");
-          if (!age || age < 10 || age > 90 || !h || h < 100 || h > 250 || !w || w < 25 || w > 300)
+          if (!age || age < 10 || age > 90 || !height || height < 100 || height > 250 || !weight || weight < 25 || weight > 300)
             return A.toast("请填写正确的年龄/身高/体重");
-          Object.assign(A.S.ui.obData, { name, age, height: h, weight: w });
         }
         A.S.ui.obStep = Math.min(3, A.S.ui.obStep + 1);
         store.save(); A.render(); break;
-      case "obPrev": A.S.ui.obStep = Math.max(0, A.S.ui.obStep - 1); store.save(); A.render(); break;
-      case "obSet": A.S.ui.obData[el.dataset.k] = el.dataset.v; store.save(); A.render(); break;
+      case "obPrev": captureOnboardingProfile(); A.S.ui.obStep = Math.max(0, A.S.ui.obStep - 1); store.save(); A.render(); break;
+      case "obSet": captureOnboardingProfile(); A.S.ui.obData[el.dataset.k] = el.dataset.v; store.save(); A.render(); break;
       case "obToggleDay": {
         const d = A.S.ui.obData;
         let arr = String(d.days || "1,3,5").split(",").map(s => parseInt(s, 10)).filter(n => n >= 0 && n <= 6);
@@ -893,8 +923,67 @@
       /* 训练 */
       case "course": A.closeSheet(); A.navigate("course", el.dataset.id); break;
       case "ex": A.closeSheet(); A.navigate("exercise", el.dataset.id); break;
-      case "planDay": A.showSheet(V.sheetPlanDay(+el.dataset.wd)); break;
-      case "startPlanDay": A.closeSheet(); A.startPlanDay(+el.dataset.wd || A.weekdayIdx()); break;
+      case "planDay": A.showSheet(V.sheetPlanDay(+(arg ?? el.dataset.wd), !A.S.obDone)); break;
+      case "startPlanDay": A.closeSheet(); A.startPlanDay(+(arg ?? el.dataset.wd ?? A.weekdayIdx())); break;
+      case "customPlanOpen": A.showSheet(V.sheetCustomPlan(+(arg ?? el.dataset.wd))); break;
+      case "customExerciseAdd": {
+        const list = $("#custom-exercises");
+        if (list.children.length >= 12) return A.toast("每天最多添加12个动作");
+        list.insertAdjacentHTML("beforeend", V.customExerciseRow());
+        list.lastElementChild.querySelector("[data-field=name]").focus();
+        break;
+      }
+      case "customExerciseRemove": {
+        const list = $("#custom-exercises");
+        if (list.children.length === 1) return A.toast("至少保留一个动作");
+        el.closest(".custom-exercise").remove();
+        break;
+      }
+      case "customPlanSave": {
+        const wd = +el.dataset.wd;
+        const title = $("#custom-title").value.trim();
+        if (!title || title.length > 36) return A.toast("请填写训练名称（最多36字）", true);
+        const exercises = Array.from($("#custom-exercises").children, row => {
+          const value = field => row.querySelector(`[data-field=${field}]`).value.trim();
+          return { name: value("name"), sets: +value("sets"), reps: +value("reps"), rest: value("rest") === "" ? NaN : +value("rest") };
+        });
+        if (!exercises.length || exercises.some(({ name, sets, reps, rest }) => !name || name.length > 36 ||
+          !Number.isInteger(sets) || sets < 1 || sets > 10 || !Number.isInteger(reps) || reps < 1 || reps > 100 ||
+          !Number.isInteger(rest) || rest < 0 || rest > 600)) {
+          return A.toast("动作需要名称、1–10组、每组1–100次和0–600秒休息", true);
+        }
+        const base = A.S.plan.week[wd];
+        A.S.trainingOverrides[wd] = { wd, type: "strength", focus: "full", title, exercises, custom: true,
+          time: base.time, note: "按你设置的动作和组数训练" };
+        store.save(); A.closeSheet(); A.render(); A.toast("自定义训练已保存 ✓");
+        break;
+      }
+      case "customPlanRest": {
+        const wd = +el.dataset.wd;
+        A.S.trainingOverrides[wd] = { wd, type: "rest", focus: "rest", title: "休息", custom: true,
+          time: null, note: "固定休息日" };
+        store.save(); A.closeSheet(); A.render(); A.toast("已设为每周固定休息日 ✓");
+        break;
+      }
+      case "customPlanReset":
+        delete A.S.trainingOverrides[el.dataset.wd];
+        store.save(); A.closeSheet(); A.render(); A.toast("已恢复系统安排 ✓");
+        break;
+      case "workoutLogOpen": A.showSheet(V.sheetManualWorkout()); break;
+      case "workoutLogSave": {
+        const name = $("#manual-name").value.trim();
+        const min = +$("#manual-min").value;
+        const date = $("#manual-date").value;
+        const parsed = new Date(date + "T00:00:00");
+        if (!name || name.length > 36) return A.toast("请填写运动名称（最多36字）", true);
+        if (!Number.isInteger(min) || min < 1 || min > 1440) return A.toast("请输入1–1440分钟", true);
+        if (!Number.isFinite(parsed.getTime()) || A.dayKey(parsed) !== date || date > A.todayKey())
+          return A.toast("请选择今天或过去的日期", true);
+        const note = $("#manual-note").value.trim().slice(0, 120);
+        A.logWorkout(null, name, min, 0, "自记", (parsed.getDay() + 6) % 7, { date, note, manual: true });
+        A.closeSheet(); A.render(); A.toast("已记录 " + name + " · " + min + "分钟 ✓", true);
+        break;
+      }
       case "courseCat": {
         A.S.ui.courseCat = el.dataset.v;
         document.querySelectorAll("#course-chips .chip").forEach(c => c.classList.toggle("on", c.dataset.v === el.dataset.v));
@@ -922,7 +1011,8 @@
         WO.setsDone[b][s] = !WO.setsDone[b][s];
         if (WO.setsDone[b][s]) {
           const block = WO.course.blocks[b];
-          WO.rest = { sec: block.rest || 60, remain: block.rest || 60, ex: block.ex, blockIdx: b };
+          const seconds = block.rest ?? 60;
+          WO.rest = seconds > 0 ? { sec: seconds, remain: seconds, ex: block.ex, name: block.name, blockIdx: b } : null;
           App.beep(1);
         } else WO.rest = null;
         store.save();
@@ -1076,8 +1166,10 @@
         const key = el.dataset.date;
         const log = A.S.logs[key] || {};
         const st = E.dayStatus(log, A.S.plan);
-        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${key} 的记录</h3>
-          <div class="meal-line"><span class="mn">🏃 运动</span><span class="mk">${(log.workouts || []).map(w => w.name + " " + w.min + "min").join("、") || (st.fire ? "有训练" : "未记录")}</span></div>
+        const workouts = log.workouts || [];
+        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${V.esc(key)} 的记录</h3>
+          <div class="meal-line"><span class="mn">🏃 运动</span><span class="mk">${workouts.length ? workouts.reduce((total, w) => total + w.min, 0) + "分钟" : "未记录"}</span></div>
+          ${workouts.map(w => `<div class="meal-line"><span class="mn">${V.esc(w.name)}${w.note ? `<span class="small workout-note">${V.esc(w.note)}</span>` : ""}</span><span class="mk">${w.min}分钟</span></div>`).join("")}
           <div class="meal-line"><span class="mn">🍎 饮食</span><span class="mk">${(log.diet || []).length}条 · ${(log.diet || []).reduce((a, b) => a + b.kcal, 0)}kcal</span></div>
           <div class="meal-line"><span class="mn">💧 饮水</span><span class="mk">${(log.water || []).reduce((a, b) => a + b.ml, 0)}ml</span></div>
           ${log.weight ? `<div class="meal-line"><span class="mn">⚖ 体重</span><span class="mk">${log.weight}kg</span></div>` : ""}
@@ -1391,7 +1483,7 @@
     const A = App, S = A.S;
     if (!S.coachMsgs) S.coachMsgs = [];
     S.coachMsgs.push({ role: "me", text: q });
-    const ctx = { log: A.todayLog(), plan: S.plan, profile: S.profile, streak: A.streakObj(), logs: S.logs, cyc: A.cyc() };
+    const ctx = { log: A.todayLog(), plan: A.trainingPlan(), profile: S.profile, streak: A.streakObj(), logs: S.logs, cyc: A.cyc() };
     S.coachMsgs.push({ role: "ai", text: window.FitEngine.coachAnswer(q, ctx) });
     if (S.coachMsgs.length > 60) S.coachMsgs = S.coachMsgs.slice(-60);
     store.save();
@@ -1489,6 +1581,7 @@
   if (!App.S.ui.obData.dayTimesExact) App.S.ui.obData.dayTimesExact = {};
   if (App.S.ui.calY === undefined) { App.S.ui.calY = today.getFullYear(); App.S.ui.calM = today.getMonth(); }
   if (!App.S.fired) App.S.fired = {};
+  if (!App.S.trainingOverrides) App.S.trainingOverrides = {};
   // A saved spinner has no running timer after a reload; return to a retryable step.
   if (!App.S.obDone && App.S.ui.obStep === 3.5) App.S.ui.obStep = 3;
   App.applyTheme(App.S.settings.theme);
