@@ -264,26 +264,33 @@ html[data-theme="night"] {
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
+html { background-color: var(--frame); }
 body {
+  height: 100dvh;
   background: var(--bodybg);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
   color: var(--txt);
-  display: flex; justify-content: center; align-items: center;
+  display: flex; justify-content: center; align-items: flex-start;
   overflow: hidden;
 }
 #frame {
   position: relative;
-  width: min(430px, 100vw);
-  height: 100dvh;
+  width: min(430px, 100%);
+  height: 100%;
   background: var(--frame);
   display: flex; flex-direction: column;
   overflow: hidden;
 }
+@media (max-width: 499px) {
+  body { background: var(--frame); }
+  #frame { width: 100%; }
+}
 @media (min-width: 500px) and (min-height: 700px) {
-  #frame { height: min(880px, 96vh); border-radius: 40px; border: 1px solid #E7E9F2;
+  body { align-items: center; }
+  #frame { height: min(880px, 96%); border-radius: 40px; border: 1px solid #E7E9F2;
     box-shadow: 0 30px 80px rgba(93, 106, 160, .25); }
 }
-#app { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+#app { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 #app::-webkit-scrollbar { display: none; }
 .hidden { display: none !important; }
 
@@ -303,8 +310,8 @@ body {
 .topbar h1 { font-size: 18px; font-weight: 800; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .bar-act { color: var(--orange); font-size: 14px; font-weight: 700; background: var(--orange-bg); border: none; border-radius: 20px; padding: 7px 14px; cursor: pointer; }
 
-.page { padding: 4px 16px calc(120px + env(safe-area-inset-bottom)); }
-.page.nofoot { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+.page { padding: 4px 16px max(20px, env(safe-area-inset-bottom, 0px)); }
+#frame:has(> #tabbar:not(.hidden)) .page { padding-bottom: 20px; }
 
 /* ---------- 通用组件 ---------- */
 .card {
@@ -377,16 +384,17 @@ button.library-exercise {
 
 /* ---------- 底部导航 ---------- */
 #tabbar {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+  flex: none;
   display: flex; justify-content: space-around;
-  padding: 8px 6px calc(12px + env(safe-area-inset-bottom));
-  background: var(--tabbg); backdrop-filter: blur(16px);
+  padding: 3px 6px 4px;
+  padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  background: var(--frame);
   border-top: 1px solid var(--line);
 }
-#tabbar .tab { background: none; border: none; color: var(--dim); font-size: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 10px; font-weight: 600; position: relative; }
+#tabbar .tab { min-height: 44px; min-width: 44px; background: none; border: none; color: var(--dim); font-size: 10px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 4px 6px 2px; font-weight: 600; position: relative; }
 #tabbar .tab svg { width: 23px; height: 23px; }
 #tabbar .tab.on { color: var(--orange); font-weight: 800; }
-#tabbar .tab.on::before { content: ""; position: absolute; top: -9px; width: 18px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--orange2), var(--orange)); }
+#tabbar .tab.on::before { content: ""; position: absolute; top: -4px; width: 18px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--orange2), var(--orange)); }
 
 /* ---------- 首页 ---------- */
 .home-head { display: flex; align-items: center; gap: 12px; padding: calc(18px + env(safe-area-inset-top)) 18px 4px; }
@@ -831,7 +839,7 @@ button.library-exercise {
 a.link { color: var(--orange); text-decoration: none; font-weight: 700; }
 
 /* v2.2 追加 */
-.home-wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.home-wrap { padding-bottom: 16px; }
 .day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
 .day-grid .opt { padding: 12px 2px; font-size: 13px; border-radius: 12px; }
 .quick button .qi { width: 46px; height: 46px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }

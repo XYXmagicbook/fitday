@@ -1,14 +1,14 @@
 /* Network first; each installed FitDay app owns its own offline cache. */
 const SCOPE = self.registration.scope;
 const PREFIX = "fitday-cache-" + encodeURIComponent(new URL(SCOPE).pathname) + "-";
-const CACHE = PREFIX + "v28";
+const CACHE = PREFIX + "v29";
 const ASSETS = [
-  "./", "./index.html", "./css/style.css?v=28",
-  "./js/data-foods.js?v=28", "./js/data-exercises.js?v=28",
-  "./js/data-courses.js?v=28", "./js/data-videos.js?v=28",
-  "./js/qrcode.min.js?v=28", "./js/ex-anim.js?v=28",
-  "./js/engine.js?v=28", "./js/achievements.js?v=28",
-  "./js/views.js?v=28", "./js/app.js?v=28",
+  "./", "./index.html", "./css/style.css?v=29",
+  "./js/data-foods.js?v=29", "./js/data-exercises.js?v=29",
+  "./js/data-courses.js?v=29", "./js/data-videos.js?v=29",
+  "./js/qrcode.min.js?v=29", "./js/ex-anim.js?v=29",
+  "./js/engine.js?v=29", "./js/achievements.js?v=29",
+  "./js/views.js?v=29", "./js/app.js?v=29",
   "./manifest.webmanifest", "./icons/icon.svg"
 ];
 
