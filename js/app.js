@@ -142,7 +142,13 @@
     },
     closeSheet() { $("#sheetwrap").classList.add("hidden"); },
     showModal(html) { $("#modal").innerHTML = html; $("#modalwrap").classList.remove("hidden"); },
-    closeModal() { $("#modalwrap").classList.add("hidden"); },
+    closeModal() {
+      $("#modalwrap").classList.add("hidden");
+      if (WO?.resumeOnModalClose) {
+        WO.resumeOnModalClose = false;
+        setWorkoutPaused(false);
+      }
+    },
 
     /* ---------- 声音 ---------- */
     beep(times) {
@@ -377,7 +383,8 @@
 
   function startCourseObj(course, tag, wd) {
     if (!course) return;
-    const steps = buildSteps(course);
+    clearInterval(woTimer);
+    const steps = course.type === "strength" ? [] : buildSteps(course);
     WO = {
       mode: course.type === "strength" ? "strength" : "timer",
       course, steps, idx: 0,
@@ -386,10 +393,11 @@
       elapsed: 0, startedAt: Date.now(), paused: false, done: false,
       tag: tag || null, wd: wd == null ? App.weekdayIdx() : wd,
       setsDone: course.type === "strength" ? course.blocks.map(b => Array(b.sets).fill(false)) : null,
+      strengthBlock: 0,
       rest: null
     };
     openWO();
-    woTimer = setInterval(woTick, 1000);
+    if (WO) woTimer = setInterval(woTick, 1000);
   }
 
   function startCourseById(id) {
@@ -408,7 +416,10 @@
   function exVideoModal(exId) {
     const ex = window.findEx(exId);
     if (!ex) return;
-    if (WO && !WO.paused) { WO.paused = true; renderWOMain(); }
+    if (WO && !WO.paused) {
+      setWorkoutPaused(true);
+      WO.resumeOnModalClose = true;
+    }
     const v = window.findExVideo ? window.findExVideo(exId) : null;
     const body = v && v.bvid
       ? `<div class="video-card"><iframe src="${window.biliEmbed(v.bvid)}" scrolling="no" frameborder="no" allowfullscreen="true" sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer"></iframe>
@@ -416,12 +427,13 @@
       : `<div class="video-card video-empty"><div class="ve-tip">🎬 「${ex.name}」暂无精选视频</div>
          <a class="vid-btn bili" href="${window.biliSearch(ex.name + " 标准动作 教学")}" target="_blank" rel="noopener"><i>📺</i>去B站搜「${ex.name}」教学</a></div>`;
     App.showModal(`<h4>📹 ${ex.name} · 真人示范</h4>${body}
-      <div class="mbtns" style="margin-top:10px"><button class="btn" data-action="closeModal">看完了，继续练</button></div>`);
+      <div class="mbtns" style="margin-top:10px"><button class="btn" data-action="closeModal">关闭示范</button></div>`);
   }
 
   function startSingleEx(id) {
     const ex = window.findEx(id);
     if (!ex) return;
+    clearInterval(woTimer);
     WO = {
       mode: "timer",
       course: { id: null, name: "单独练习 · " + ex.name, singleEx: id, type: "single" },
@@ -456,16 +468,9 @@
     if (!WO) return;
     if (WO.mode === "strength") {
       if (WO.rest && !WO.paused) {
-        WO.rest.remain--;
-        if (WO.rest.remain <= 0) {
-          App.beep(3);
-          const r = WO.rest; WO.rest = null;
-          updateRestUI(null);
-          App.toast("休息结束，继续下一组 💪");
-          if (allSetsDone()) finishWO();
-          return;
-        }
-        updateRestUI(WO.rest);
+        WO.rest.remain = remainingRest(WO.rest);
+        if (WO.rest.remain === 0) endStrengthRest(true);
+        else updateRestUI();
       }
       return;
     }
@@ -477,6 +482,58 @@
       if (cur.phase === "work") App.beep(1);
       advanceStep();
     } else updateTimerUI();
+  }
+
+  function remainingRest(rest) {
+    return Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000));
+  }
+
+  function endStrengthRest(ring) {
+    WO.rest = null;
+    WO.paused = false;
+    if (ring) App.beep(3);
+    renderWOMain();
+  }
+
+  function setWorkoutPaused(paused) {
+    if (!WO || WO.paused === paused) return;
+    if (WO.rest) {
+      if (paused) {
+        WO.rest.remain = remainingRest(WO.rest);
+        if (!WO.rest.remain) { endStrengthRest(true); return; }
+      } else {
+        WO.rest.deadline = Date.now() + WO.rest.remain * 1000;
+      }
+    }
+    WO.paused = paused;
+    renderWOMain();
+  }
+
+  function currentStrengthSet() {
+    const focus = WO.strengthBlock;
+    const b = WO.setsDone[focus]?.includes(false) ? focus : WO.setsDone.findIndex(sets => sets.includes(false));
+    return b < 0 ? null : { b, s: WO.setsDone[b].indexOf(false) };
+  }
+
+  function markStrengthSet(b, s, fromMain) {
+    if (!WO || WO.mode !== "strength" || typeof WO.setsDone[b]?.[s] !== "boolean") return;
+    if (fromMain && (WO.rest || WO.setsDone[b][s])) return;
+    const marks = WO.setsDone[b];
+    marks[s] = !marks[s];
+    WO.strengthBlock = b;
+    if (marks[s]) {
+      if (allSetsDone()) { finishWO(); return; }
+      const sec = WO.course.blocks[b].rest ?? 60;
+      WO.rest = sec > 0 ? { b, s, sec, remain: sec, deadline: Date.now() + sec * 1000 } : null;
+      WO.paused = false;
+      App.beep(1);
+    } else if (WO.rest?.b === b && WO.rest.s === s) {
+      WO.rest = null;
+      WO.paused = false;
+    }
+    const body = fromMain && $("#wo .wo-body");
+    if (body) body.scrollTop = 0;
+    renderWOMain();
   }
 
   function advanceStep(auto) {
@@ -528,7 +585,7 @@
     if (!WO) return;
     const did = WO.mode === "strength"
       ? WO.setsDone.reduce((a, arr) => a + arr.filter(Boolean).length, 0)
-      : WO.idx;
+      : Math.floor(WO.elapsed / 60);
     if (did === 0 && !WO.rest) {
       App.showModal(`<h4>放弃本次训练？</h4><div class="mp">还没有完成任何内容，进度将不会被记录。</div>
         <div class="mbtns"><button class="btn ghost" data-action="closeModal">继续训练</button>
@@ -552,83 +609,113 @@
     const C = 2 * Math.PI * 66;
     const next = WO.steps[WO.idx + 1];
     el.innerHTML = `
-      <div class="wo-top"><span class="wo-title">${WO.course.name} · ${WO.idx + 1}/${WO.steps.length}</span>
-        <button class="wo-exit" data-action="woExit">‹ 退出</button></div>
+      <div class="wo-top"><span class="wo-title">${V.esc(WO.course.name)} · ${WO.idx + 1}/${WO.steps.length}</span>
+        <button class="wo-exit" data-action="woExit">结束训练</button></div>
       <div class="wo-progress">${WO.steps.map((s, i) => `<i class="${i < WO.idx ? "on" : i === WO.idx ? "cur" : ""}"></i>`).join("")}</div>
-      <div class="wo-body">
-        <div class="wo-phase">${isRest ? "R E S T · 休息一下" : "W O R K · 跟上节奏"}</div>
+      <div class="wo-body wo-timed">
+        <section class="wo-active-card ${isRest ? "is-resting" : ""}">
+        <div class="wo-phase" role="status">${WO.paused ? "计时已暂停" : isRest ? "组间休息" : "当前动作"}</div>
         <div class="wo-name">${isRest ? "休息" : (ex ? ex.name : step.label)}</div>
         <div class="wo-sets">${step.label}${!isRest && ex ? " · " + ex.target.join("·") : ""}</div>
-        <svg class="wo-ring" viewBox="0 0 150 150">
+        <div class="wo-timer-dial">
+        <svg class="wo-ring" viewBox="0 0 150 150" aria-hidden="true">
           <circle cx="75" cy="75" r="66" fill="none" stroke="#232936" stroke-width="10"/>
           <circle id="wo-arc" cx="75" cy="75" r="66" fill="none" stroke="${isRest ? "#C6FF4D" : "#FF6B2C"}" stroke-width="10"
             stroke-linecap="round" stroke-dasharray="${C.toFixed(0)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(0)}" transform="rotate(-90 75 75)"/>
         </svg>
         <div class="wo-timer ${isRest ? "rest" : "work"}" id="wo-timer">${fmt(WO.remain)}</div>
-        <div class="wo-next">${next ? "下一个：" + (next.phase === "rest" ? "休息 " + next.sec + "s" : (woEx(next.ex) || {}).name) : "即将完成 🎉"}</div>
+        </div>
+        <div class="wo-next">${next ? "接下来 · " + (next.phase === "rest" ? "休息 " + next.sec + " 秒" : (woEx(next.ex) || {}).name || next.label) : "最后一项"}</div>
+        </section>
         ${!isRest && ex && window.exGif && window.exGif(ex.id) ? `<div class="wo-demo"><div class="exa-card" style="width:170px;height:170px"><img src="${window.exGif(ex.id)}" alt="${ex.name} 演示" style="width:100%;height:100%;object-fit:contain;background:#fff"></div></div>`
           : !isRest && ex && window.exImg && window.exImg(ex.id) ? `<div class="wo-demo"><div class="exa-card" style="width:170px;height:150px"><img src="${window.exImg(ex.id)}" alt="${ex.name} 演示" style="width:100%;height:100%;object-fit:cover"></div></div>`
           : !isRest && ex && window.ExAnim ? `<div class="wo-demo">${window.ExAnim.demo(ex, { w: 170, h: 150 })}</div>` : ""}
         ${!isRest && ex ? `<div class="wo-tips"><b>${V.esc(ex.name)}</b>：${ex.tips[0]} · ${ex.tips[1] || ""}<br>🫁 ${ex.breath} · <button class="link" data-action="woVideo" data-id="${ex.id}" style="background:none;border:none;padding:0;cursor:pointer">📹 看真人示范</button></div>` : ""}
-        <div class="wo-actions">
-          <button class="btn ghost" data-action="woPrev">‹ 上一步</button>
+      </div>
+        <div class="wo-footer wo-timer-actions">
+          <button class="btn ghost" data-action="woPrev" ${WO.idx === 0 ? "disabled" : ""}>‹ 上一步</button>
           <button class="btn" data-action="woPause">${WO.paused ? "继续" : "暂停"}</button>
           <button class="btn ghost" data-action="woNext">跳过 ›</button>
-        </div>
       </div>`;
   }
 
   function renderWOStrength(el) {
-    const c = WO.course;
+    const V = window.Views;
+    const course = WO.course;
+    const target = currentStrengthSet();
+    if (!target) { finishWO(); return; }
+    const { b, s } = target;
+    const block = course.blocks[b];
+    const ex = woEx(block.ex);
+    const name = V.esc(block.name || ex?.name || block.ex);
+    const done = WO.setsDone.reduce((total, sets) => total + sets.filter(Boolean).length, 0);
+    const total = course.blocks.reduce((count, move) => count + move.sets, 0);
+    const rest = WO.rest;
+    const bodyScroll = $("#wo .wo-body")?.scrollTop || 0;
+
     el.innerHTML = `
-      <div class="wo-top"><span class="wo-title">${window.Views.esc(c.name)}</span>
-        <button class="wo-exit" data-action="woExit">‹ 退出</button></div>
-      <div id="wo-restbar" style="padding:0 22px">${WO.rest ? restBarHTML() : ""}</div>
-      <div class="wo-body">
-        <div class="sub" style="margin-bottom:6px">完成一组 → 点对应的组数按钮打卡，自动开始组间休息</div>
-        <div class="wo-list">
-        ${c.blocks.map((b, bi) => {
-          const ex = woEx(b.ex);
-          const doneAll = WO.setsDone[bi].every(Boolean);
-          return `<div class="wo-exrow ${doneAll ? "resting" : ""}" >
-            <div class="ex-ic">${ex ? window.Views.exIcon(ex) : "🏋️"}</div>
-            <div class="we-info"><b>${window.Views.esc(b.name || (ex ? ex.name : b.ex))}</b><span>${b.sets}组 × ${b.reps} · 休${b.rest}s ${ex ? "· " + ex.target.join("·") : ""}</span></div>
-            ${ex ? `<button class="setbtn" data-action="woVideo" data-id="${ex.id}" title="看真人示范" style="width:auto;padding:0 9px;font-size:14px">📹</button>` : ""}
-            <div class="ws">${WO.setsDone[bi].map((v, si) =>
-              `<button class="setbtn ${v ? "on" : ""}" data-action="woSet" data-b="${bi}" data-s="${si}">${si + 1}</button>`).join("")}</div>
-          </div>`;
-        }).join("")}
-        </div>
-        ${c.warmup && c.warmup.length ? `<div class="wo-tips">🌅 热身：${c.warmup.map(b => (woEx(b.ex) || {}).name).join("、")}</div>` : ""}
-        ${c.cooldown && c.cooldown.length ? `<div class="wo-tips">🌙 练完别走：${c.cooldown.map(b => (woEx(b.ex) || {}).name).join("、")}</div>` : ""}
-        <div class="wo-actions">
-          <button class="btn ghost" data-action="woFinishEarly">结束并记录</button>
-          <button class="btn" data-action="woPause">${WO.paused ? "继续" : "暂停休息计时"}</button>
-        </div>
+      <div class="wo-top"><span class="wo-title">${V.esc(course.name)}</span>
+        <button class="wo-exit" data-action="woExit">结束训练</button></div>
+      <div class="wo-body wo-strength">
+        <div class="wo-summary"><span>本次进度</span><b>${done} / ${total} 组</b></div>
+        <progress class="wo-meter" value="${done}" max="${total}" aria-label="训练进度"></progress>
+        <section class="wo-active-card ${rest ? "is-resting" : ""}" aria-label="${rest ? "休息及下一组" : "当前训练动作"}">
+          <div class="wo-card-top">
+            <div>
+              <span class="wo-stage" role="status">${rest ? (WO.paused ? "休息计时已暂停" : "组间休息") : "当前动作"}</span>
+              <h2>${name}</h2>
+            </div>
+            <span class="wo-move-index" aria-label="第 ${b + 1} 个动作，共 ${course.blocks.length} 个">${b + 1} / ${course.blocks.length}</span>
+          </div>
+          <div class="wo-current-meta">
+            <strong>${rest ? "下一组 · " : ""}第 ${s + 1} / ${block.sets} 组</strong>
+            <span>${V.esc(block.reps)}${typeof block.reps === "number" ? " 次" : ""}</span>
+          </div>
+          ${rest ? `<div id="wo-restbar" class="wo-rest-clock">
+            <span class="wo-rest-number" id="rest-num" aria-label="剩余休息时间">${fmt(rest.remain)}</span>
+            <progress id="rest-meter" class="wo-meter" value="${rest.remain}" max="${rest.sec}" aria-hidden="true"></progress>
+          </div>` : (ex ? `<div class="wo-current-help"><span>${V.esc(ex.tips[0])}</span><button class="wo-text-button" data-action="woVideo" data-id="${ex.id}">动作示范</button></div>` : "")}
+        </section>
+
+        <section class="wo-queue">
+          <h3>动作清单</h3>
+          ${course.blocks.map((move, bi) => {
+            const entry = woEx(move.ex);
+            const moveName = V.esc(move.name || entry?.name || move.ex);
+            const marks = WO.setsDone[bi];
+            const count = marks.filter(Boolean).length;
+            return `<section class="wo-queue-item ${bi === b ? "is-current" : ""}">
+              <div class="wo-queue-heading">
+                <div class="wo-queue-icon" aria-hidden="true">${entry ? V.exIcon(entry) : "🏋️"}</div>
+                <div class="wo-queue-name"><b>${moveName}</b><span>${count}/${marks.length} 组 · ${V.esc(move.reps)}${typeof move.reps === "number" ? "次" : ""}</span></div>
+                ${count === marks.length ? `<span class="wo-complete-label">已完成</span>`
+                  : bi !== b ? `<button class="wo-text-button" data-action="woFocus" data-b="${bi}" aria-label="切换到${moveName}">切换</button>` : ""}
+              </div>
+              <div class="wo-set-grid" aria-label="${moveName}的组数记录">
+                ${marks.map((marked, si) => `<button class="wo-set-chip ${marked ? "is-done" : bi === b && si === s ? "is-next" : ""}"
+                  data-action="woSet" data-b="${bi}" data-s="${si}" aria-label="${moveName}第 ${si + 1} 组" aria-pressed="${marked}">${marked ? "✓" : si + 1}</button>`).join("")}
+              </div>
+            </section>`;
+          }).join("")}
+        </section>
+        ${course.warmup?.length ? `<div class="wo-tips">热身 · ${course.warmup.map(m => woEx(m.ex)?.name).filter(Boolean).join("、")}</div>` : ""}
+        ${course.cooldown?.length ? `<div class="wo-tips">放松 · ${course.cooldown.map(m => woEx(m.ex)?.name).filter(Boolean).join("、")}</div>` : ""}
+      </div>
+      <div class="wo-footer">
+        ${rest ? `<div class="wo-rest-controls"><button class="wo-text-button" data-action="woPause">${WO.paused ? "继续计时" : "暂停计时"}</button>
+          <button class="wo-text-button" data-action="woSkipRest">跳过休息</button></div>` : ""}
+        <button class="btn wo-primary" ${rest ? "disabled" : `data-action="woCompleteSet" data-b="${b}" data-s="${s}"`}>
+          ${rest ? "休息结束后开始下一组" : "完成这组"}</button>
       </div>`;
-    if (WO.rest) updateRestUI(WO.rest);
+    const body = $("#wo .wo-body");
+    if (body) body.scrollTop = bodyScroll;
   }
 
-  function restBarHTML() {
-    const C = 2 * Math.PI * 30;
-    const pct = 1 - WO.rest.remain / WO.rest.sec;
-    const ex = woEx(WO.rest.ex);
-    return `<div style="display:flex;align-items:center;gap:12px;background:rgba(198,255,77,.08);border:1px solid rgba(198,255,77,.25);border-radius:14px;padding:10px 14px;margin:8px 0">
-      <svg viewBox="0 0 80 80" style="width:56px;height:56px;flex:none">
-        <circle cx="40" cy="40" r="30" fill="none" stroke="#232936" stroke-width="7"/>
-        <circle id="rest-arc" cx="40" cy="40" r="30" fill="none" stroke="#C6FF4D" stroke-width="7" stroke-linecap="round"
-          stroke-dasharray="${C.toFixed(0)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(0)}" transform="rotate(-90 40 40)"/>
-        <text x="40" y="46" text-anchor="middle" fill="#C6FF4D" font-size="17" font-weight="800" id="rest-num">${WO.rest.remain}</text>
-      </svg>
-      <div style="flex:1;font-size:13px"><b>组间休息</b> · ${WO.rest.sec}s<br><span class="small">休息结束自动响铃 · ${window.Views.esc(WO.rest.name || (ex ? ex.name : ""))} 下一组</span></div>
-      <button class="btn small ghost" data-action="woSkipRest">跳过</button>
-    </div>`;
-  }
-  function updateRestUI(rest) {
-    const bar = $("#wo-restbar");
-    if (!bar) return;
-    if (!rest) { bar.innerHTML = ""; return; }
-    bar.innerHTML = restBarHTML();
+  function updateRestUI() {
+    const number = $("#rest-num");
+    if (number) number.textContent = fmt(WO.rest.remain);
+    const meter = $("#rest-meter");
+    if (meter) meter.value = WO.rest.remain;
   }
 
   function updateTimerUI() {
@@ -1014,29 +1101,25 @@
       case "woQuit": { const el2 = $("#wo"); if (el2) el2.classList.add("hidden"); clearInterval(woTimer); WO = null; A.closeModal(); A.render(); break; }
       case "woFinishEarly": finishWO(); break;
       case "woPause":
-        if (WO) {
-          WO.paused = !WO.paused;
-          if (WO.mode === "strength") renderWOMain(); else renderWOMain();
-        } break;
+        if (WO && (WO.mode !== "strength" || WO.rest)) setWorkoutPaused(!WO.paused);
+        break;
       case "woNext": advanceStep(); break;
       case "woPrev":
         if (WO && WO.idx > 0) { WO.idx--; WO.remain = WO.steps[WO.idx].sec; renderWOMain(); } break;
-      case "woSet": {
-        const b = +el.dataset.b, s = +el.dataset.s;
-        if (!WO) break;
-        WO.setsDone[b][s] = !WO.setsDone[b][s];
-        if (WO.setsDone[b][s]) {
-          const block = WO.course.blocks[b];
-          const seconds = block.rest ?? 60;
-          WO.rest = seconds > 0 ? { sec: seconds, remain: seconds, ex: block.ex, name: block.name, blockIdx: b } : null;
-          App.beep(1);
-        } else WO.rest = null;
-        store.save();
-        renderWOMain();
-        if (allSetsDone()) { App.toast("全部组数完成 🎉"); finishWO(); }
+      case "woCompleteSet":
+      case "woSet":
+        markStrengthSet(+el.dataset.b, +el.dataset.s, act === "woCompleteSet");
+        break;
+      case "woFocus": {
+        const block = +el.dataset.b;
+        if (WO?.mode === "strength" && WO.setsDone[block]?.includes(false)) {
+          WO.strengthBlock = block;
+          $("#wo .wo-body").scrollTop = 0;
+          renderWOMain();
+        }
         break;
       }
-      case "woSkipRest": if (WO) { WO.rest = null; updateRestUI(null); renderWOMain(); } break;
+      case "woSkipRest": if (WO?.rest) endStrengthRest(false); break;
       case "woVideo": exVideoModal(el.dataset.id); break;
       case "goOnTrain": {
         A.closeModal();

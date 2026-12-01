@@ -7,11 +7,13 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 function boot(saved) {
   const elements = new Map(), events = {}, timers = new Map();
   let serial = 0, stored = saved ? JSON.stringify(saved) : null;
+  let time = Date.now();
+  class TestDate extends Date { static now() { return time; } }
   const element = key => {
     if (!elements.has(key)) elements.set(key, {innerHTML:'',textContent:'',value:'',classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){}});
     return elements.get(key);
   };
-  const ctx = {console:{error(){},warn(){}},Date,URL,
+  const ctx = {console:{error(){},warn(){}},Date:TestDate,URL,
     navigator:{},location:{protocol:'http:',hostname:'test.invalid'},
     document:{querySelector:element,querySelectorAll:()=>[],documentElement:element('html'),addEventListener:(name,fn)=>events[name]=fn},
     localStorage:{getItem:()=>stored,setItem:(key,value)=>stored=value},
@@ -19,7 +21,12 @@ function boot(saved) {
     setTimeout:()=>0,clearTimeout(){}};
   ctx.window = ctx; vm.createContext(ctx);
   for (const file of ['data-foods','data-exercises','data-courses','data-videos','ex-anim','engine','achievements','views','app']) vm.runInContext(read(`js/${file}.js`),ctx,{filename:`js/${file}.js`});
-  return {ctx,element,getSaved:()=>JSON.parse(stored),click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();}};
+  return {
+    ctx, element, getSaved:()=>JSON.parse(stored),
+    click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},
+    finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();},
+    advanceClock(ms){time += ms; for (const timer of [...timers.values()]) if (timer.ms===1000) timer.fn();}
+  };
 }
 const profile = {name:'Regression',age:25,height:170,weight:65,sex:'female',goal:'recomp',days:'1,3,5',level:'beginner',activity:'mid',timePref:'evening',equip:'dumbbell',dayTimes:{},dayTimesExact:{}};
 const env = boot();
@@ -87,10 +94,44 @@ assert.equal(app.S.plan.week[0].type, 'active');
 assert.equal(boot(firstRun.getSaved()).ctx.App.dayPlan(0).exercises[0].name, '哑铃深蹲');
 firstRun.click('startPlanDay|0');
 assert.match(firstRun.element('#wo').innerHTML, /我的自定义力量/);
-firstRun.click('woSet', {b:'0', s:'0'});
-assert.match(firstRun.element('#wo-restbar').innerHTML, /哑铃深蹲 下一组/);
-firstRun.click('woSet', {b:'0', s:'1'});
+assert.match(firstRun.element('#wo').innerHTML, /第 1 \/ 2 组/);
+firstRun.click('woCompleteSet', {b:'0', s:'0'});
+assert.match(firstRun.element('#wo').innerHTML, /下一组 · 第 2 \/ 2 组/);
+assert.match(firstRun.element('#wo').innerHTML, /0:45/);
+firstRun.click('woCompleteSet', {b:'0', s:'1'}); // Stale main-button action must not skip rest.
+assert.equal(app.todayLog().workouts, undefined);
+firstRun.advanceClock(10000);
+assert.equal(firstRun.element('#rest-num').textContent, '0:35');
+firstRun.click('woPause');
+firstRun.advanceClock(90000);
+assert.match(firstRun.element('#wo').innerHTML, /休息计时已暂停/);
+assert.match(firstRun.element('#wo').innerHTML, /0:35/);
+firstRun.click('woPause');
+firstRun.advanceClock(35000);
+assert.match(firstRun.element('#wo').innerHTML, /data-action="woCompleteSet" data-b="0" data-s="1"/);
+firstRun.click('woCompleteSet', {b:'0', s:'1'});
 assert.equal(app.todayLog().workouts[0].courseId, 'custom_0');
+
+firstRun.click('startPlanDay|3');
+firstRun.click('woFocus', {b:'1'});
+assert.match(firstRun.element('#wo').innerHTML, /data-action="woCompleteSet" data-b="1" data-s="0"/);
+firstRun.click('woCompleteSet', {b:'1', s:'0'});
+firstRun.click('woSet', {b:'1', s:'0'});
+assert.match(firstRun.element('#wo').innerHTML, /data-action="woCompleteSet" data-b="1" data-s="0"/);
+firstRun.click('woCompleteSet', {b:'1', s:'0'});
+firstRun.click('woSkipRest');
+assert.match(firstRun.element('#wo').innerHTML, /data-action="woCompleteSet" data-b="1" data-s="1"/);
+firstRun.click('woExit');
+assert.match(firstRun.element('#modal').innerHTML, /结束并记录/);
+firstRun.click('woFinishEarly');
+assert.ok(app.todayLog().workouts.some(w => w.courseId === 'split_3'));
+
+firstRun.click('startCourse|w16_recovery');
+assert.match(firstRun.element('#wo').innerHTML, /wo-timer-dial/);
+assert.match(firstRun.element('#wo').innerHTML, /data-action="woPause"/);
+firstRun.advanceClock(1000);
+assert.ok(firstRun.element('#wo-timer').textContent);
+firstRun.click('woQuit');
 firstRun.click('customPlanRest', {wd:'0'});
 assert.equal(app.dayPlan(0).type, 'rest');
 app.weekdayIdx = () => 0;
@@ -158,10 +199,10 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=27')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=28')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v27');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v28');
 }
 checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
