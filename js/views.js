@@ -1084,6 +1084,7 @@ window.Views = (function () {
   /* ================= 饮食页 ================= */
   function diet() {
     const S = window.App.S, plan = S.plan;
+    const foodFilter = window.FitUI.foodFilter;
     const log = window.App.todayLog();
     const s = window.FitEngine.todaySummary(log, plan);
     const band = window.FitEngine.kcalBand(plan);
@@ -1110,6 +1111,17 @@ window.Views = (function () {
         </div>
       </div>
 
+      <div class="card" id="food-library">
+        <h3>🔍 找食物 <span class="small" id="food-count" style="margin-left:auto">${window.allFoods().length} 种</span></h3>
+        <div class="searchbar"><input type="search" id="food-search" aria-label="搜索食物" value="${esc(foodFilter.query)}" placeholder="如：西红柿炒蛋、藕汤、面窝" oninput="FitUI.foodSearch(this.value)"></div>
+        <div id="food-target">${foodTargetHTML(foodFilter.meal)}</div>
+        <div class="chips" id="food-chips">
+          ${[{ id: "all", name: "全部", icon: "" }, ...window.FOOD_CATS].map(c =>
+            `<button class="chip ${c.id === foodFilter.cat ? "on" : ""}" aria-pressed="${c.id === foodFilter.cat}" data-action="foodCat" data-v="${c.id}">${c.icon}${c.name}</button>`).join("")}
+        </div>
+        <div id="food-results">${foodResultsHTML(foodFilter)}</div>
+      </div>
+
       <div class="card">
         <h3>💧 饮水 <span class="small" style="margin-left:auto;font-weight:700;color:${waterPct >= 100 ? "var(--green)" : "var(--blue)"}">${waterTotal} / ${plan.water}ml · ${waterPct}%${waterPct >= 100 ? " ✓" : ""}</span></h3>
         <div class="wtrack"><div class="wfill" style="width:${waterPct}%"></div></div>
@@ -1119,16 +1131,6 @@ window.Views = (function () {
           <button class="btn small ghost" data-action="waterAdd" data-ml="500" style="flex:1">+500</button>
           <button class="btn small ghost" data-action="nav|water" style="flex:none;padding:9px 12px">详情 ›</button>
         </div>
-      </div>
-
-      <div class="card">
-        <h3>🔍 搜索食物（${window.allFoods().length}种）</h3>
-        <div class="searchbar"><input type="text" id="food-search" placeholder="如：鸡胸肉、奶茶、螺蛳粉" oninput="FitUI.foodSearch(this.value)"></div>
-        <div class="chips" id="food-chips">
-          <span class="chip on" data-action="foodCat" data-v="all">常用</span>
-          ${window.FOOD_CATS.map(c => `<span class="chip" data-action="foodCat" data-v="${c.id}">${c.icon}${c.name}</span>`).join("")}
-        </div>
-        <div id="food-results">${foodResultsHTML("all", "")}</div>
       </div>
 
       ${meals.map(m => {
@@ -1152,24 +1154,43 @@ window.Views = (function () {
   }
   function foodRow(it, idx) {
     return `<div class="foodrow">
-      <div class="f-ic">${it.icon || "🍽"}</div>
-      <div class="f-mid"><b>${esc(it.name)}</b><span>${it.g}g · 蛋白${it.p}g</span></div>
+      <div class="f-ic">${esc(it.icon || "🍽")}</div>
+      <div class="f-mid"><b>${esc(it.name)}</b><span>${it.g}g · 蛋白${it.p}g${it.estimated ? " · 估算" : ""}</span></div>
       <div class="f-kcal">${it.kcal}<i> kcal</i></div>
       <button class="f-del" data-action="dietDel" data-idx="${idx}">✕</button>
     </div>`;
   }
-  function foodResultsHTML(cat, kw) {
-    let list;
-    if (cat === "all" && !kw) list = window.allFoods().filter(f => f.portion).slice(0, 30);
-    else if (kw) list = window.allFoods().filter(f => f.name.toLowerCase().includes(kw.toLowerCase())).slice(0, 40);
-    else list = window.allFoods().filter(f => f.cat === cat).slice(0, 40);
-    if (!list.length) return `<div class="empty-tip">没找到？<a class="link" data-action="customFoodOpen">添加自定义食物 ›</a></div>`;
-    return list.map(f => `
-      <div class="foodrow result" data-action="foodPick" data-id="${f.id}">
-        <div class="f-ic">${f.icon || "🍽"}</div>
-        <div class="f-mid"><b>${f.name}</b><span>${f.kcal}kcal/100g · 蛋白${f.p} 脂${f.f} 碳${f.c}${f.note ? " · " + f.note : ""}</span></div>
-        <span class="ex-arrow">＋</span>
-      </div>`).join("");
+  function foodTargetHTML(meal) {
+    return meal ? `<div class="food-target"><span>正在记录${esc(meal)}</span><button class="link" data-action="clearFoodMeal">取消指定餐次</button></div>` : "";
+  }
+  function foodResultsHTML(filter) {
+    const list = window.searchFoods(filter);
+    const isBrowsing = filter.cat === "all" && !filter.query.trim();
+    if (isBrowsing) {
+      const logs = window.App.S.logs;
+      const recentIds = new Set();
+      Object.keys(logs).sort().reverse().slice(0, 30).forEach(day => {
+        (logs[day]?.diet || []).slice().reverse().forEach(entry => recentIds.add(entry.foodId));
+      });
+      const recentOrder = new Map([...recentIds].map((id, index) => [id, index]));
+      list.sort((a, b) => (recentOrder.get(a.id) ?? Infinity) - (recentOrder.get(b.id) ?? Infinity));
+    }
+    if (!list.length) return `<div class="empty-tip">${filter.cat === "all" ? "没找到这道食物" : "当前分类没有匹配结果"}。
+      ${filter.cat !== "all" && filter.query.trim() ? '<button class="link" data-action="foodCat" data-v="all">搜全库</button> · ' : ""}
+      <button class="link" data-action="customFoodOpen">添加自定义食物</button></div>`;
+    return `
+      <div class="small food-result-count" role="status">${isBrowsing ? "最近记录优先 · " : ""}${list.length} 项</div>
+      ${list.slice(0, filter.limit).map(f => {
+        const portion = f.portion || { name: "", g: 100 };
+        const estimate = /估算/.test(f.note || "");
+        return `<button class="foodrow result" data-action="foodPick" data-id="${esc(f.id)}">
+          <span class="f-ic" aria-hidden="true">${esc(f.icon || "🍽")}</span>
+          <span class="f-mid"><b>${esc(f.name)}</b><span>${esc(portion.name)} ${portion.g}g${estimate ? " · 估算" : ""}</span></span>
+          <span class="f-kcal">${window.foodNutri(f, portion.g).kcal}<i> kcal</i></span>
+          <span class="ex-arrow" aria-hidden="true">＋</span>
+        </button>`;
+      }).join("")}
+      ${list.length > filter.limit ? `<button class="btn small ghost" data-action="moreFoods">显示更多（已显示 ${filter.limit}/${list.length}）</button>` : ""}`;
   }
 
   /* ================= 饮水页 ================= */
@@ -1667,40 +1688,43 @@ window.Views = (function () {
   }
 
   /* ================= 弹层内容 ================= */
-  function sheetFood(food) {
-    const p = food.portion || { name: "100g", g: 100 };
-    const defMeal = window.App.guessMeal();
+  function sheetFood(food, defMeal) {
+    const p = food.portion || { name: "1份", g: 100 };
+    const half = Math.max(1, Math.round(p.g / 2));
+    const estimate = /估算/.test(food.note || "");
+    const n = window.foodNutri(food, p.g);
     return `
     <div class="grab"></div>
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
-      <div class="f-ic" style="width:52px;height:52px;font-size:28px">${food.icon || "🍽"}</div>
-      <div style="flex:1"><b style="font-size:17px">${food.name}</b><div class="small">${food.kcal}kcal/100g · 蛋白${food.p} 脂肪${food.f} 碳水${food.c}</div></div>
+      <div class="f-ic" style="width:52px;height:52px;font-size:28px">${esc(food.icon || "🍽")}</div>
+      <div style="flex:1"><b style="font-size:17px">${esc(food.name)}</b><div class="small">${food.kcal} kcal/100g · 蛋白${food.p} 脂肪${food.f} 碳水${food.c}</div></div>
     </div>
-    <label class="fl">份量（克）</label>
-    <div style="display:flex;gap:8px;align-items:center">
-      <input type="number" id="sheet-grams" value="${p.g}" style="flex:1">
-      <button class="btn small ghost" data-action="setGrams" data-g="100">100g</button>
-      ${food.portion ? `<button class="btn small ghost" data-action="setGrams" data-g="${p.g}">${p.name}(${p.g}g)</button>` : ""}
+    ${estimate ? `<div class="small">${esc(food.note)} · 份量、做法和用油会影响数值</div>` : ""}
+    <label class="fl" for="sheet-grams">份量（克）</label>
+    <input type="number" id="sheet-grams" value="${p.g}" min="1" step="1" inputmode="numeric">
+    <div class="food-portions">
+      <button class="btn small ghost" data-action="setGrams" data-g="${half}">半份 · ${half}g</button>
+      <button class="btn small ghost" data-action="setGrams" data-g="${p.g}">${esc(p.name)} · ${p.g}g</button>
     </div>
     <label class="fl">加入哪一餐</label>
     <div class="chips" id="meal-chips">
-      ${["早餐", "午餐", "晚餐", "加餐"].map(m => `<span class="chip ${m === defMeal ? "on" : ""}" data-action="pickMeal" data-v="${m}">${m}</span>`).join("")}
+      ${["早餐", "午餐", "晚餐", "加餐"].map(m => `<button class="chip ${m === defMeal ? "on" : ""}" aria-pressed="${m === defMeal}" data-action="pickMeal" data-v="${m}">${m}</button>`).join("")}
     </div>
-    <div class="sub" id="sheet-kcal" style="margin:8px 2px">约 ${Math.round(food.kcal * p.g / 100)} kcal · 蛋白 ${window.foodNutri(food, p.g).p}g</div>
-    <button class="btn" data-action="dietAddConfirm" data-id="${food.id}">记录到今日饮食 ✓</button>`;
+    <div class="sub" id="sheet-kcal" style="margin:8px 2px">约 ${n.kcal} kcal · 蛋白 ${n.p}g</div>
+    <button class="btn" data-action="dietAddConfirm" data-id="${esc(food.id)}">记录到今日饮食 ✓</button>`;
   }
   function sheetCustomFood() {
     return `
     <div class="grab"></div><h3 style="margin:4px 0 4px">＋ 自定义食物</h3>
-    <div class="small" style="margin-bottom:6px">按包装或APP查到的每100g营养填写</div>
-    <label class="fl">食物名称</label><input type="text" id="cf-name" placeholder="如：妈妈牌蛋炒饭" maxlength="12">
+    <div class="small" style="margin-bottom:6px">按每 100 克填写，热量可以填 0，三大营养素可选填</div>
+    <label class="fl" for="cf-name">食物名称</label><input type="text" id="cf-name" placeholder="如：家里的蛋炒饭" maxlength="30">
     <div class="row2" style="margin-top:4px">
-      <div><label class="fl">热量 kcal/100g</label><input type="number" id="cf-kcal" placeholder="200"></div>
-      <div><label class="fl">蛋白质 g</label><input type="number" id="cf-p" placeholder="8" step="0.1"></div>
-      <div><label class="fl">脂肪 g</label><input type="number" id="cf-f" placeholder="8" step="0.1"></div>
-      <div><label class="fl">碳水 g</label><input type="number" id="cf-c" placeholder="20" step="0.1"></div>
+      <div><label class="fl" for="cf-kcal">热量 kcal/100g</label><input type="number" id="cf-kcal" placeholder="200"></div>
+      <div><label class="fl" for="cf-p">蛋白质 g</label><input type="number" id="cf-p" placeholder="8" step="0.1"></div>
+      <div><label class="fl" for="cf-f">脂肪 g</label><input type="number" id="cf-f" placeholder="8" step="0.1"></div>
+      <div><label class="fl" for="cf-c">碳水 g</label><input type="number" id="cf-c" placeholder="20" step="0.1"></div>
     </div>
-    <button class="btn" data-action="customFoodSave" style="margin-top:16px">保存并记录</button>`;
+    <button class="btn" data-action="customFoodSave" style="margin-top:16px">保存并选份量</button>`;
   }
   function sheetProfile() {
     const S = window.App.S, p = S.profile;
@@ -1772,7 +1796,7 @@ window.Views = (function () {
     album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
     onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
-    course, exercise, diet, foodResultsHTML, foodRow, water, calendar, dayTag,
+    course, exercise, diet, foodResultsHTML, foodTargetHTML, foodRow, water, calendar, dayTag,
     report, coach, me, sheetFood, sheetCustomFood, sheetProfile, sheetRemind, sheetData
   };
 })();

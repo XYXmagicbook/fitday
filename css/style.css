@@ -349,7 +349,7 @@ body {
 }
 .chip.on { background: var(--orange-bg); border-color: var(--orange); color: var(--orange); font-weight: 800; }
 
-input[type=text], input[type=number], input[type=tel], input[type=date], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=tel], input[type=date], select, textarea {
   width: 100%; background: var(--card2); border: 1.6px solid transparent; color: var(--txt);
   border-radius: 14px; padding: 12px 14px; font-size: 14px; outline: none;
   font-family: inherit;
@@ -699,6 +699,12 @@ button.library-exercise {
 
 .searchbar { display: flex; gap: 8px; margin-bottom: 10px; }
 .result-list .foodrow { cursor: pointer; }
+#food-results .result { width: 100%; border: 0; border-bottom: 1px dashed var(--line); background: none; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+.food-result-count { margin: 4px 0; }
+#food-results > .btn { width: 100%; margin-top: 8px; }
+.food-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--sub); font-size: 13px; }
+.food-target .link, #food-results .link { border: 0; padding: 4px; background: transparent; color: var(--orange); font: inherit; font-weight: 700; cursor: pointer; }
+.food-portions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .empty-tip { text-align: center; color: var(--sub); font-size: 13px; padding: 26px 0 10px; }
 
 /* ---------- 饮水 ---------- */

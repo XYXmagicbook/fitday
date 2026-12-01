@@ -811,7 +811,8 @@
      FitUI：搜索过滤与文件导入
      ============================================================ */
   window.FitUI = {
-    _fcat: "all", _meal: null,
+    _meal: null,
+    foodFilter: { query: "", cat: "all", limit: 8, meal: null },
     exerciseFilter: { query: "", cat: "all", equip: "all", limit: 24 },
     exSearch(value) { this.updateExercises({ query: value, limit: 24 }); },
     updateExercises(changes) {
@@ -819,7 +820,12 @@
       const list = $("#ex-list");
       if (list) list.innerHTML = window.Views.exListHTML(this.exerciseFilter);
     },
-    foodSearch(v) { const el = $("#food-results"); if (el) el.innerHTML = window.Views.foodResultsHTML(this._fcat, v); },
+    foodSearch(query) { this.updateFoods({ query, limit: 8 }); },
+    updateFoods(changes) {
+      Object.assign(this.foodFilter, changes);
+      const list = $("#food-results");
+      if (list) list.innerHTML = window.Views.foodResultsHTML(this.foodFilter);
+    },
     /* 自由拍照：想拍就拍，一天可多张（可选补记日期） */
     photoFile(input) {
       const f = input.files && input.files[0];
@@ -1173,17 +1179,23 @@
 
       /* 饮食 */
       case "foodCat": {
-        FitUI._fcat = el.dataset.v;
-        document.querySelectorAll("#food-chips .chip").forEach(c => c.classList.toggle("on", c.dataset.v === el.dataset.v));
-        const kw = ($("#food-search") || {}).value || "";
-        $("#food-results").innerHTML = V.foodResultsHTML(el.dataset.v, kw);
+        const cat = el.dataset.v;
+        FitUI.updateFoods({ cat, limit: 8 });
+        document.querySelectorAll("#food-chips .chip").forEach(chip => {
+          const selected = chip.dataset.v === cat;
+          chip.classList.toggle("on", selected);
+          chip.setAttribute("aria-pressed", selected);
+        });
         break;
       }
+      case "moreFoods":
+        FitUI.updateFoods({ limit: FitUI.foodFilter.limit + 8 });
+        break;
       case "foodPick": {
-        const f = window.findFood(el.dataset.id);
-        if (!f) break;
-        FitUI._meal = App.guessMeal();
-        A.showSheet(V.sheetFood(f));
+        const food = window.findFood(el.dataset.id);
+        if (!food) break;
+        FitUI._meal = FitUI.foodFilter.meal || A.guessMeal();
+        A.showSheet(V.sheetFood(food, FitUI._meal));
         break;
       }
       case "setGrams": {
@@ -1193,22 +1205,32 @@
       }
       case "pickMeal": {
         FitUI._meal = el.dataset.v;
-        document.querySelectorAll("#meal-chips .chip").forEach(c => c.classList.toggle("on", c.dataset.v === el.dataset.v));
+        document.querySelectorAll("#meal-chips .chip").forEach(chip => {
+          const selected = chip.dataset.v === FitUI._meal;
+          chip.classList.toggle("on", selected);
+          chip.setAttribute("aria-pressed", selected);
+        });
         break;
       }
       case "dietAddConfirm": {
         const f = window.findFood(el.dataset.id);
         const gEl = $("#sheet-grams");
         const g = Math.round(+(gEl ? gEl.value : 100));
-        if (!f || !g || g <= 0) return A.toast("请输入正确的克数");
+        if (!f || !Number.isFinite(g) || g <= 0) return A.toast("请输入正确的克数");
         const n = window.foodNutri(f, g);
         const log = A.todayLog();
         if (!log.diet) log.diet = [];
-        log.diet.push({ foodId: f.id, name: f.name, g, kcal: n.kcal, p: n.p, f: n.f, c: n.c, meal: FitUI._meal || A.guessMeal(), t: new Date().toTimeString().slice(0, 5) });
+        const meal = FitUI._meal || A.guessMeal();
+        log.diet.push({
+          foodId: f.id, name: f.name, icon: f.icon, g, ...n, meal,
+          estimated: /估算/.test(f.note || ""), t: new Date().toTimeString().slice(0, 5)
+        });
         store.save();
         A.closeSheet();
+        const scrollTop = $("#app").scrollTop;
         A.render();
-        A.toast("已记录 " + f.name + " " + g + "g · +" + n.kcal + "kcal ✓");
+        $("#app").scrollTop = scrollTop;
+        A.toast("已记入" + meal + " · " + f.name + " " + g + "g ✓");
         break;
       }
       case "dietDel": {
@@ -1218,27 +1240,44 @@
         break;
       }
       case "focusSearch": {
-        FitUI._meal = el.dataset.meal;
-        const s = $("#food-search");
-        if (s) { s.focus(); s.scrollIntoView({ behavior: "smooth", block: "center" }); }
-        A.toast("已选中「" + el.dataset.meal + "」，搜索食物后点击＋即可记录");
+        FitUI.foodFilter.meal = el.dataset.meal;
+        $("#food-target").innerHTML = V.foodTargetHTML(FitUI.foodFilter.meal);
+        const search = $("#food-search");
+        if (search) {
+          search.focus();
+          search.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
         break;
       }
+      case "clearFoodMeal":
+        FitUI.foodFilter.meal = null;
+        $("#food-target").innerHTML = "";
+        break;
       case "customFoodOpen":
-        A.showSheet(V.sheetCustomFood()); break;
+        A.showSheet(V.sheetCustomFood());
+        break;
       case "customFoodSave": {
         const name = $("#cf-name").value.trim();
-        const kc = +$("#cf-kcal").value;
-        if (!name || !kc) return A.toast("名称和热量必填");
-        const f = { id: "cf_" + Date.now(), name, cat: "custom", kcal: kc, p: +$("#cf-p").value || 0, f: +$("#cf-f").value || 0, c: +$("#cf-c").value || 0, portion: { name: "1份", g: 100 } };
-        let custom = [];
-        try { custom = JSON.parse(localStorage.getItem("fitday_custom_foods") || "[]"); } catch (e) { }
-        custom.push(f);
-        localStorage.setItem("fitday_custom_foods", JSON.stringify(custom));
-        A.closeSheet();
-        const kw = ($("#food-search") || {}).value || "";
-        $("#food-results").innerHTML = V.foodResultsHTML(FitUI._fcat, name);
-        A.toast("已保存自定义食物，点击列表即可记录");
+        const kcalInput = $("#cf-kcal");
+        const kcal = Number(kcalInput.value);
+        const [p, f, c] = ["#cf-p", "#cf-f", "#cf-c"].map(id => Number($(id).value));
+        if (!name || !kcalInput.value) return A.toast("请填写名称和每100克热量");
+        if (![kcal, p, f, c].every(n => Number.isFinite(n) && n >= 0)) return A.toast("营养数值须为非负数");
+        const food = {
+          id: "cf_" + Date.now(), name, cat: "custom", kcal, p, f, c,
+          portion: { name: "1份", g: 100 }
+        };
+        const custom = window.allFoods().filter(item => item.cat === "custom");
+        try {
+          localStorage.setItem("fitday_custom_foods", JSON.stringify([...custom, food]));
+        } catch (e) {
+          return A.toast("自定义食物保存失败，请重试");
+        }
+        FitUI.updateFoods({});
+        const count = $("#food-count");
+        if (count) count.textContent = window.allFoods().length + " 种";
+        FitUI._meal = FitUI.foodFilter.meal || A.guessMeal();
+        A.showSheet(V.sheetFood(food, FitUI._meal));
         break;
       }
 
@@ -1546,7 +1585,7 @@
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
           · 智能计划：Mifflin-St Jeor代谢公式 + 目标热量法<br>
           · 训练理论：渐进超负荷 / 推拉腿分化 / HIIT间歇<br><br>
-          数据口径说明：食物与消耗数据为公开营养数据库的常见均值，仅供健康管理参考，不能替代医疗建议。</div>
+          食物营养数据含公开营养资料的常见均值与菜品估算，实际数值随份量和做法变化。</div>
           <div class="mbtns"><button class="btn" data-action="closeModal">好的</button></div>`);
         break;
       /* 头像 */
@@ -1569,11 +1608,15 @@
     const el = document.querySelector("[data-action=dietAddConfirm]");
     if (!el) return;
     const f = window.findFood(el.dataset.id);
-    const g = +($("#sheet-grams") || {}).value;
-    if (!f || !g) return;
-    const n = window.foodNutri(f, g);
+    const g = Math.round(+(($("#sheet-grams") || {}).value));
     const info = $("#sheet-kcal");
-    if (info) info.textContent = "约 " + n.kcal + " kcal · 蛋白 " + n.p + "g";
+    if (!f || !info) return;
+    if (!Number.isFinite(g) || g <= 0) {
+      info.textContent = "请输入大于 0 的克数";
+      return;
+    }
+    const n = window.foodNutri(f, g);
+    info.textContent = "约 " + n.kcal + " kcal · 蛋白 " + n.p + "g";
   }
 
   function sendCoach(q) {
@@ -1606,6 +1649,10 @@
     if (navEl && !navEl.dataset.action) {
       App.navigate(navEl.dataset.nav);
     }
+  });
+
+  document.addEventListener("input", e => {
+    if (e.target.id === "sheet-grams") updateSheetKcal();
   });
 
   document.addEventListener("change", e => {

@@ -1,11 +1,12 @@
 /* ============================================================
-   FitDay 燃动日记 —— 食物卡路里数据库 v2（约200种+emoji图标）
+   FitDay 燃动日记 —— 食物卡路里数据库
    数值：每100g(液体每100ml)可食部，数据为常见均值
    （参考《中国食物成分表》及常用营养数据库整理，标注“估算”者为家常菜近似值）
    字段：id / name / icon / cat / kcal / p蛋白质g / f脂肪g / c碳水g / portion常用份量 / note
    ============================================================ */
 
 window.FOOD_CATS = [
+  { id: "canteen", name: "食堂家常", icon: "🥘" },
   { id: "staple", name: "主食谷物", icon: "🍚" },
   { id: "meat",   name: "肉蛋海鲜", icon: "🍗" },
   { id: "veg",    name: "蔬菜菌菇", icon: "🥦" },
@@ -471,6 +472,90 @@ window.FOODS = [
   { id:"sugar_free_sweet", name:"代糖(赤藓糖醇)", icon:"🧂", cat:"cond", kcal:0, p:0, f:0, c:0, portion:{name:"1小勺", g:5} }
 ];
 
+/* 熟制菜品的参考估算。三大营养素按每100g计，热量按 4/9/4 换算。 */
+const canteenDishes = [
+  // id, 名称, 图标, 蛋白质, 脂肪, 碳水, 常用份量, 克重, 别名
+  ["pepper_pork", "青椒肉丝", "🥘", 10, 8, 5, "1小份", 120, ["青椒炒肉", "辣椒肉丝"]],
+  ["hunan_pork", "辣椒炒肉", "🌶", 12, 15, 5, "1小份", 120, ["小炒肉", "农家小炒肉", "尖椒炒肉"]],
+  ["shredded_potato", "酸辣土豆丝", "🥔", 2, 5, 15, "1小份", 120, ["炒土豆丝", "醋溜土豆丝"]],
+  ["braised_eggplant", "红烧茄子", "🍆", 2, 9, 9, "1小份", 120, []],
+  ["yuxiang_eggplant", "鱼香茄子", "🍆", 3, 10, 11, "1小份", 120, ["鱼香茄条"]],
+  ["wok_cauliflower", "干锅花菜", "🥦", 4, 10, 7, "1小份", 120, ["干锅花椰菜", "干锅菜花"]],
+  ["stir_fried_broccoli", "清炒西兰花", "🥦", 3, 4, 5, "1小份", 120, ["炒西蓝花", "炒西兰花"]],
+  ["garlic_lettuce", "蒜蓉油麦菜", "🥬", 2, 4, 3, "1小份", 120, ["清炒油麦菜"]],
+  ["stir_fried_cabbage", "手撕包菜", "🥬", 2, 6, 5, "1小份", 120, ["炒圆白菜", "炒卷心菜", "炒洋白菜", "干锅包菜"]],
+  ["cold_cucumber", "凉拌黄瓜", "🥒", 1, 3, 4, "1小份", 120, ["拍黄瓜"]],
+  ["cold_seaweed", "凉拌海带丝", "🥗", 2, 4, 6, "1小份", 100, ["海带丝凉拌"]],
+  ["lotus_root_stirfry", "清炒藕片", "🥘", 2, 5, 14, "1小份", 120, ["炒莲藕", "炒藕片"]],
+  ["green_beans_pork", "肉末四季豆", "🥘", 6, 8, 7, "1小份", 120, ["肉末豆角", "豆角炒肉末"]],
+  ["pepper_beef", "黑椒牛柳", "🥩", 15, 8, 6, "1小份", 120, ["黑胡椒牛柳"]],
+  ["tomato_beef", "番茄炖牛腩", "🥩", 10, 8, 5, "1小份", 150, ["番茄牛腩", "西红柿牛腩"]],
+  ["potato_chicken", "土豆烧鸡", "🍗", 12, 8, 8, "1小份去骨", 150, ["土豆炖鸡", "土豆炒鸡块"]],
+  ["mushroom_chicken", "香菇滑鸡", "🍗", 13, 8, 5, "1小份去骨", 150, ["香菇鸡块", "香菇炖鸡"]],
+  ["soy_braised_drumstick", "卤鸡腿", "🍗", 20, 10, 3, "1只去骨", 100, ["酱鸡腿", "酱卤鸡腿"]],
+  ["stir_fried_napa", "醋溜白菜", "🥬", 2, 4, 5, "1小份", 120, ["醋熘白菜", "酸辣白菜"]],
+  ["tea_egg", "茶叶蛋", "🥚", 13, 10, 2, "1个去壳", 50, ["茶蛋", "茶叶鸡蛋"]],
+  ["steamed_egg", "蒸水蛋", "🥚", 6, 5, 2, "1小碗", 150, ["蒸蛋", "鸡蛋羹", "水蒸蛋", "炖蛋"]],
+  ["tofu_minced_pork", "肉末豆腐", "🥘", 9, 8, 4, "1小份", 150, ["豆腐烧肉末"]],
+  ["braised_tofu", "家常豆腐", "🥘", 8, 8, 6, "1小份", 150, ["红烧豆腐"]],
+  ["pepper_tofu_sheets", "尖椒干豆腐", "🥘", 12, 8, 6, "1小份", 120, ["青椒豆皮", "青椒炒千张", "尖椒豆腐皮"]],
+  ["seaweed_egg_soup", "紫菜蛋花汤", "🍲", 2, 1, 2, "1小碗", 200, ["紫菜鸡蛋汤", "紫菜蛋汤"]],
+  ["tomato_egg_soup", "番茄蛋花汤", "🍲", 2, 1, 3, "1小碗", 200, ["西红柿蛋汤", "番茄鸡蛋汤"]],
+  ["lotus_pork_soup", "莲藕排骨汤", "🍲", 5, 4, 5, "1小碗含可食部", 250, ["藕汤", "排骨藕汤", "莲藕炖排骨"]],
+  ["winter_melon_soup", "冬瓜排骨汤", "🍲", 4, 4, 2, "1小碗含可食部", 250, []],
+  ["gongbao_rice", "宫保鸡丁盖饭", "🍛", 8, 6, 22, "1份含米饭", 350, ["宫保鸡丁饭"]],
+  ["tomato_egg_rice", "番茄炒蛋盖饭", "🍛", 4, 5, 22, "1份含米饭", 350, ["西红柿鸡蛋盖饭", "番茄鸡蛋饭", "番茄炒蛋饭"]],
+  ["pepper_pork_rice", "青椒肉丝盖饭", "🍛", 7, 6, 22, "1份含米饭", 350, ["青椒肉丝饭"]],
+  ["mushroom_chicken_rice", "香菇鸡肉饭", "🍛", 8, 6, 21, "1份含米饭", 350, ["香菇滑鸡饭"]],
+  ["chicken_leg_rice", "卤鸡腿饭", "🍗", 9, 7, 20, "1份含米饭", 350, ["鸡腿盖饭", "卤鸡腿盖饭"]],
+  ["braised_pork_rice", "卤肉饭", "🍛", 7, 10, 22, "1份含米饭", 350, ["台式卤肉饭"]],
+  ["wuhan_doupi", "武汉三鲜豆皮", "🥘", 7, 9, 28, "1块", 130, ["三鲜豆皮", "武汉豆皮"]],
+  ["wuhan_mianwo", "武汉面窝", "🥯", 6, 16, 34, "1个", 65, ["面窝", "油炸面窝"]],
+  ["wuhan_fried_rice_ball", "武汉糯米鸡(炸)", "🍙", 6, 12, 32, "1个", 100, ["武汉糯米鸡", "油炸糯米鸡"]],
+  ["wuhan_soup_noodles", "糊汤粉", "🍜", 4, 3, 15, "1碗含汤", 330, ["鲜鱼糊汤粉", "武汉糊汤粉"]],
+  ["shredded_pork_noodles", "青椒肉丝面", "🍜", 6, 4, 15, "1碗含汤", 350, ["肉丝面"]],
+  ["egg_shrimp_rice", "虾仁蛋炒饭", "🍛", 7, 7, 24, "1份", 300, ["虾仁炒饭", "鲜虾炒饭"]]
+];
+window.FOODS.push(...canteenDishes.map(([id, name, icon, p, f, c, portion, g, aliases]) => ({
+  id, name, icon, cat: "canteen", kcal: 4 * p + 9 * f + 4 * c, p, f, c,
+  portion: { name: portion, g }, aliases, note: "估算"
+})));
+
+const foodAliases = {
+  rice: ["白米饭", "白饭", "大米饭"],
+  braised_egg: ["卤鸡蛋", "酱卤鸡蛋"],
+  sweet_potato: ["地瓜", "番薯", "红苕"],
+  tomato: ["西红柿"],
+  tomato_egg: ["西红柿炒蛋", "西红柿炒鸡蛋", "番茄炒鸡蛋"],
+  broccoli: ["西蓝花", "绿花椰菜"],
+  cauliflower: ["菜花", "花椰菜"],
+  dumplings: ["白菜猪肉饺子", "猪肉饺子"],
+  lamian: ["兰州牛肉面", "牛肉拉面"],
+  re_gan_mian: ["武汉热干面", "芝麻酱热干面"],
+  jianbing: ["煎饼果儿", "杂粮煎饼"],
+  cola_zero: ["零度可乐", "可乐零度"],
+  soy_milk: ["无糖豆奶", "无糖豆浆"]
+};
+const canteenFavorites = new Set([
+  "rice", "fried_rice", "braised_egg", "tomato_egg", "mapo_tofu", "kungpao_chicken", "re_gan_mian"
+]);
+const foodSearchKey = value => value.normalize("NFKC").toLowerCase().replace(/[\s\p{Punctuation}]+/gu, "");
+
+window.searchFoods = function ({ cat, query }) {
+  const words = query.trim().split(/\s+/).map(foodSearchKey).filter(Boolean);
+  const foods = window.allFoods().filter(food => cat === "all" || food.cat === cat ||
+    (cat === "canteen" && canteenFavorites.has(food.id)));
+  if (!words.length) return foods;
+  const phrase = words.join("");
+  return foods.map(food => {
+    const name = foodSearchKey(food.name);
+    const aliases = [...(food.aliases || []), ...(foodAliases[food.id] || [])].map(foodSearchKey);
+    if (!words.every(word => name.includes(word) || aliases.some(alias => alias.includes(word)))) return null;
+    const rank = name === phrase || aliases.includes(phrase) ? 0 : name.startsWith(phrase) ? 1 : 2;
+    return { food, rank };
+  }).filter(Boolean).sort((a, b) => a.rank - b.rank).map(result => result.food);
+};
+
 /* 供搜索/合并自定义食物 */
 window.allFoods = function () {
   try {
@@ -491,3 +576,4 @@ window.foodNutri = function (food, grams) {
     c: +(food.c * k).toFixed(1)
   };
 };
+

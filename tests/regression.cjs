@@ -6,24 +6,26 @@ const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 function boot(saved) {
   const elements = new Map(), events = {}, timers = new Map();
-  let serial = 0, stored = saved ? JSON.stringify(saved) : null;
+  let serial = 0;
+  const stored = new Map(saved ? [["fitday_state", JSON.stringify(saved)]] : []);
   let time = Date.now();
   class TestDate extends Date { static now() { return time; } }
   const element = key => {
-    if (!elements.has(key)) elements.set(key, {innerHTML:'',textContent:'',value:'',classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){}});
+    if (!elements.has(key)) elements.set(key, {innerHTML:'',textContent:'',value:'',dataset:{},focus(){},scrollIntoView(){},classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){}});
     return elements.get(key);
   };
   const ctx = {console:{error(){},warn(){}},Date:TestDate,URL,
     navigator:{},location:{protocol:'http:',hostname:'test.invalid'},
     document:{querySelector:element,querySelectorAll:()=>[],documentElement:element('html'),addEventListener:(name,fn)=>events[name]=fn},
-    localStorage:{getItem:()=>stored,setItem:(key,value)=>stored=value},
+    localStorage:{getItem:key=>stored.get(key) ?? null,setItem:(key,value)=>stored.set(key,value)},
     setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),
     setTimeout:()=>0,clearTimeout(){}};
   ctx.window = ctx; vm.createContext(ctx);
   for (const file of ['data-foods','data-exercises','data-courses','data-videos','ex-anim','engine','achievements','views','app']) vm.runInContext(read(`js/${file}.js`),ctx,{filename:`js/${file}.js`});
   return {
-    ctx, element, getSaved:()=>JSON.parse(stored),
+    ctx, element, getSaved:()=>JSON.parse(stored.get('fitday_state')),
     click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},
+    input(key,value){const target=element(key);target.id=key.slice(1);target.value=value;events.input({target});},
     finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();},
     advanceClock(ms){time += ms; for (const timer of [...timers.values()]) if (timer.ms===1000) timer.fn();}
   };
@@ -188,6 +190,51 @@ for (const e of EXERCISES.filter(e => e.guideOnly)) {
 assert.match(Views.exercise('squat'), /data-action="startSingle"/);
 assert.match(Views.sheetCustomPlan(0), /value="杠铃臀推"/);
 
+const { FOODS, searchFoods, App } = restored.ctx;
+assert.equal(new Set(FOODS.map(food => food.id)).size, FOODS.length);
+assert.equal(FOODS.length, 451);
+assert.equal(searchFoods({cat:'all', query:'西红柿炒鸡蛋'})[0].id, 'tomato_egg');
+assert.equal(searchFoods({cat:'canteen', query:'藕 汤'})[0].id, 'lotus_pork_soup');
+assert.equal(searchFoods({cat:'fruit', query:'面窝'}).length, 0);
+App.navigate('diet');
+restored.click('foodCat', {v:'canteen'});
+restored.click('moreFoods');
+assert.equal(FitUI.foodFilter.limit, 16);
+FitUI.foodSearch('面窝');
+assert.equal(FitUI.foodFilter.limit, 8);
+assert.match(restored.element('#food-results').innerHTML, /武汉面窝/);
+restored.click('focusSearch', {meal:'午餐'});
+restored.click('foodPick', {id:'wuhan_mianwo'});
+assert.match(restored.element('#sheet').innerHTML, /aria-pressed="true" data-action="pickMeal" data-v="午餐"/);
+assert.match(restored.element('#sheet').innerHTML, /半份 · 33g/);
+restored.element('[data-action=dietAddConfirm]').dataset.id = 'wuhan_mianwo';
+restored.click('setGrams', {g:'33'});
+assert.match(restored.element('#sheet-kcal').textContent, /约 100 kcal/);
+restored.click('dietAddConfirm', {id:'wuhan_mianwo'});
+assert.equal(App.todayLog().diet.at(-1).meal, '午餐');
+assert.equal(App.todayLog().diet.at(-1).g, 33);
+assert.equal(App.todayLog().diet.at(-1).estimated, true);
+assert.match(restored.element('#app').innerHTML, /value="面窝"/);
+restored.click('clearFoodMeal');
+restored.click('customFoodOpen');
+restored.element('#cf-name').value = '自制 <无糖气泡水>';
+restored.element('#cf-kcal').value = '0';
+restored.click('customFoodSave');
+const customFood = searchFoods({cat:'custom', query:'无糖气泡水'})[0];
+assert.equal(customFood.kcal, 0);
+assert.match(restored.element('#sheet').innerHTML, /自制 &lt;无糖气泡水&gt;/);
+assert.equal(App.todayLog().diet.length, 1);
+restored.element('[data-action=dietAddConfirm]').dataset.id = customFood.id;
+restored.input('#sheet-grams', '150');
+assert.match(restored.element('#sheet-kcal').textContent, /约 0 kcal/);
+restored.click('dietAddConfirm', {id:customFood.id});
+assert.equal(App.todayLog().diet.at(-1).foodId, customFood.id);
+FitUI.foodSearch('');
+restored.click('foodCat', {v:'all'});
+const foodResults = restored.element('#food-results').innerHTML;
+assert.ok(foodResults.indexOf(customFood.id) < foodResults.indexOf('wuhan_mianwo'));
+assert.equal(boot(restored.getSaved()).ctx.App.todayLog().diet.at(-1).g, 150);
+
 for(const file of fs.readdirSync(path.join(root,'js')).filter(f=>f.endsWith('.js')))new vm.Script(read('js/'+file),{filename:file});
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
@@ -199,10 +246,10 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=29')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=30')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v29');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v30');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment and custom food; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
