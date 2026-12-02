@@ -1084,7 +1084,8 @@ window.Views = (function () {
   /* ================= 饮食页 ================= */
   function diet() {
     const S = window.App.S, plan = S.plan;
-    const foodFilter = window.FitUI.foodFilter;
+    const { foodFilter, foodDraft } = window.FitUI;
+    const date = window.App.todayKey();
     const log = window.App.todayLog();
     const s = window.FitEngine.todaySummary(log, plan);
     const band = window.FitEngine.kcalBand(plan);
@@ -1113,8 +1114,9 @@ window.Views = (function () {
 
       <div class="card" id="food-library">
         <h3>🔍 找食物 <span class="small" id="food-count" style="margin-left:auto">${window.allFoods().length} 种</span></h3>
+        <div id="food-draft">${foodDraftHTML(foodDraft)}</div>
         <div class="searchbar"><input type="search" id="food-search" aria-label="搜索食物" value="${esc(foodFilter.query)}" placeholder="如：西红柿炒蛋、藕汤、面窝" oninput="FitUI.foodSearch(this.value)"></div>
-        <div id="food-target">${foodTargetHTML(foodFilter.meal)}</div>
+        <div id="food-target">${foodTargetHTML(foodDraft ? null : foodFilter.meal)}</div>
         <div class="chips" id="food-chips">
           ${[{ id: "all", name: "全部", icon: "" }, ...window.FOOD_CATS].map(c =>
             `<button class="chip ${c.id === foodFilter.cat ? "on" : ""}" aria-pressed="${c.id === foodFilter.cat}" data-action="foodCat" data-v="${c.id}">${c.icon}${c.name}</button>`).join("")}
@@ -1141,7 +1143,7 @@ window.Views = (function () {
           <div class="mh"><b>${m.icon} ${m.key}</b>
             <span class="small" style="margin-right:8px">${kc}${target ? "/" + target.kcal : ""} kcal</span>
             <button class="add" data-action="focusSearch" data-meal="${m.key}">＋记录</button></div>
-          ${items.length ? items.map(it => foodRow(it, log.diet.indexOf(it))).join("") : `<div class="small" style="padding:4px 0">还没有记录 · 建议摄入 ${target ? target.kcal : ""} kcal</div>`}
+          ${items.length ? items.map(it => foodRow(it, log.diet.indexOf(it), date)).join("") : `<div class="small" style="padding:4px 0">还没有记录 · 建议摄入 ${target ? target.kcal : ""} kcal</div>`}
         </div>`;
       }).join("")}
     </div>`;
@@ -1152,12 +1154,23 @@ window.Views = (function () {
       <div class="track"><div class="fill" style="width:${pct}%;background:${bg}"></div></div>
       <span class="mv">${v}/${target}g</span></div>`;
   }
-  function foodRow(it, idx) {
+  function foodRow(it, idx, date) {
     return `<div class="foodrow">
-      <div class="f-ic">${esc(it.icon || "🍽")}</div>
-      <div class="f-mid"><b>${esc(it.name)}</b><span>${it.g}g · 蛋白${it.p}g${it.estimated ? " · 估算" : ""}</span></div>
-      <div class="f-kcal">${it.kcal}<i> kcal</i></div>
-      <button class="f-del" data-action="dietDel" data-idx="${idx}">✕</button>
+      <button class="food-edit" data-action="dietEdit" data-idx="${idx}" data-date="${esc(date)}" aria-label="编辑${esc(it.name)}">
+        <span class="f-ic" aria-hidden="true">${esc(it.icon || "🍽")}</span>
+        <span class="f-mid"><b>${esc(it.name)}</b><span>${it.g}g · 蛋白${it.p}g${it.estimated ? " · 估算" : ""}</span></span>
+        <span class="f-kcal">${it.kcal}<i> kcal</i></span>
+        <span class="small">编辑</span>
+      </button>
+      <button class="f-del" aria-label="删除${esc(it.name)}" data-action="dietDel" data-idx="${idx}" data-date="${esc(date)}">✕</button>
+    </div>`;
+  }
+  function foodDraftHTML(draft) {
+    if (!draft) return `<div class="food-draft-bar"><button class="btn small ghost" data-action="foodBatchStart">一次记多样</button></div>`;
+    const count = draft.items.size;
+    return `<div class="food-draft-bar">
+      <button class="btn small ghost" data-action="foodBatchCancel">退出多选</button>
+      <button class="btn small" data-action="foodBatchReview" ${count ? "" : "disabled"}>核对${esc(draft.meal)}（${count} 样）</button>
     </div>`;
   }
   function foodTargetHTML(meal) {
@@ -1183,11 +1196,13 @@ window.Views = (function () {
       ${list.slice(0, filter.limit).map(f => {
         const portion = f.portion || { name: "", g: 100 };
         const estimate = /估算/.test(f.note || "");
-        return `<button class="foodrow result" data-action="foodPick" data-id="${esc(f.id)}">
+        const draft = window.FitUI.foodDraft;
+        const selected = draft?.items.has(f.id);
+        return `<button class="foodrow result" data-action="foodPick" data-id="${esc(f.id)}" ${draft ? `aria-pressed="${selected}"` : ""}>
           <span class="f-ic" aria-hidden="true">${esc(f.icon || "🍽")}</span>
           <span class="f-mid"><b>${esc(f.name)}</b><span>${esc(portion.name)} ${portion.g}g${estimate ? " · 估算" : ""}</span></span>
           <span class="f-kcal">${window.foodNutri(f, portion.g).kcal}<i> kcal</i></span>
-          <span class="ex-arrow" aria-hidden="true">＋</span>
+          <span class="ex-arrow" aria-hidden="true">${selected ? "✓" : "＋"}</span>
         </button>`;
       }).join("")}
       ${list.length > filter.limit ? `<button class="btn small ghost" data-action="moreFoods">显示更多（已显示 ${filter.limit}/${list.length}）</button>` : ""}`;
@@ -1688,30 +1703,47 @@ window.Views = (function () {
   }
 
   /* ================= 弹层内容 ================= */
-  function sheetFood(food, defMeal) {
+  function sheetFood(food, defMeal, entry) {
     const p = food.portion || { name: "1份", g: 100 };
+    const grams = entry?.g ?? p.g;
     const half = Math.max(1, Math.round(p.g / 2));
     const estimate = /估算/.test(food.note || "");
-    const n = window.foodNutri(food, p.g);
+    const n = window.foodNutri(food, grams);
     return `
     <div class="grab"></div>
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
       <div class="f-ic" style="width:52px;height:52px;font-size:28px">${esc(food.icon || "🍽")}</div>
-      <div style="flex:1"><b style="font-size:17px">${esc(food.name)}</b><div class="small">${food.kcal} kcal/100g · 蛋白${food.p} 脂肪${food.f} 碳水${food.c}</div></div>
+      <div style="flex:1"><b style="font-size:17px">${esc(food.name)}</b><div class="small">${entry ? `原记录 ${entry.g}g · ${entry.kcal} kcal` : `${food.kcal} kcal/100g · 蛋白${food.p} 脂肪${food.f} 碳水${food.c}`}</div></div>
     </div>
     ${estimate ? `<div class="small">${esc(food.note)} · 份量、做法和用油会影响数值</div>` : ""}
     <label class="fl" for="sheet-grams">份量（克）</label>
-    <input type="number" id="sheet-grams" value="${p.g}" min="1" step="1" inputmode="numeric">
+    <input type="number" id="sheet-grams" value="${grams}" min="1" step="1" inputmode="numeric">
     <div class="food-portions">
       <button class="btn small ghost" data-action="setGrams" data-g="${half}">半份 · ${half}g</button>
       <button class="btn small ghost" data-action="setGrams" data-g="${p.g}">${esc(p.name)} · ${p.g}g</button>
     </div>
-    <label class="fl">加入哪一餐</label>
-    <div class="chips" id="meal-chips">
-      ${["早餐", "午餐", "晚餐", "加餐"].map(m => `<button class="chip ${m === defMeal ? "on" : ""}" aria-pressed="${m === defMeal}" data-action="pickMeal" data-v="${m}">${m}</button>`).join("")}
-    </div>
-    <div class="sub" id="sheet-kcal" style="margin:8px 2px">约 ${n.kcal} kcal · 蛋白 ${n.p}g</div>
-    <button class="btn" data-action="dietAddConfirm" data-id="${esc(food.id)}">记录到今日饮食 ✓</button>`;
+    ${mealPicker(defMeal)}
+    <div class="sub food-preview" id="sheet-kcal">约 ${n.kcal} kcal · 蛋白 ${n.p}g</div>
+    <button class="btn" data-action="dietAddConfirm">${entry ? "保存修改" : "记录到今日饮食 ✓"}</button>`;
+  }
+  function mealPicker(meal) {
+    return `<label class="fl">记到哪一餐</label>
+    <div class="chips" id="meal-chips" role="group" aria-label="餐次">
+      ${["早餐", "午餐", "晚餐", "加餐"].map(m => `<button class="chip ${m === meal ? "on" : ""}" aria-pressed="${m === meal}" data-action="pickMeal" data-v="${m}">${m}</button>`).join("")}
+    </div>`;
+  }
+  function sheetFoodBatch(draft) {
+    return `<div class="grab"></div>
+    <div class="food-review-head"><h3>核对这餐的份量</h3><button class="btn small ghost" data-action="closeSheet">返回选食物</button></div>
+    ${[...draft.items.values()].map(({ food, grams }) => `<div class="food-draft-row">
+      <label for="portion-${esc(food.id)}"><b>${esc(food.name)}</b>${/估算/.test(food.note || "") ? '<span class="small"> · 估算</span>' : ""}</label>
+      <input type="number" id="portion-${esc(food.id)}" data-food-portion="${esc(food.id)}" value="${esc(grams)}" min="1" step="1" inputmode="numeric" aria-label="${esc(food.name)}份量（克）">
+      <span class="small" aria-hidden="true">g</span>
+      <button class="f-del" aria-label="移除${esc(food.name)}" data-action="foodBatchRemove" data-id="${esc(food.id)}">✕</button>
+    </div>`).join("")}
+    ${mealPicker(draft.meal)}
+    <div class="sub food-preview" id="batch-kcal" aria-live="polite"></div>
+    <button class="btn" data-action="foodBatchSave">保存这餐（${draft.items.size} 样）</button>`;
   }
   function sheetCustomFood() {
     return `
@@ -1796,8 +1828,8 @@ window.Views = (function () {
     album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
     onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
-    course, exercise, diet, foodResultsHTML, foodTargetHTML, foodRow, water, calendar, dayTag,
-    report, coach, me, sheetFood, sheetCustomFood, sheetProfile, sheetRemind, sheetData
+    course, exercise, diet, foodResultsHTML, foodDraftHTML, foodTargetHTML, foodRow, water, calendar, dayTag,
+    report, coach, me, sheetFood, sheetFoodBatch, sheetCustomFood, sheetProfile, sheetRemind, sheetData
   };
 })();
 

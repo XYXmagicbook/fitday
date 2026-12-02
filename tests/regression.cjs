@@ -25,7 +25,7 @@ function boot(saved) {
   return {
     ctx, element, getSaved:()=>JSON.parse(stored.get('fitday_state')),
     click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},
-    input(key,value){const target=element(key);target.id=key.slice(1);target.value=value;events.input({target});},
+    input(key,value,dataset={}){const target=element(key);target.id=key.slice(1);target.value=value;target.dataset=dataset;events.input({target});},
     finish(){for(let i=0;i<7;i++) for(const timer of [...timers.values()]) if(timer.ms===700)timer.fn();},
     advanceClock(ms){time += ms; for (const timer of [...timers.values()]) if (timer.ms===1000) timer.fn();}
   };
@@ -207,10 +207,9 @@ restored.click('focusSearch', {meal:'午餐'});
 restored.click('foodPick', {id:'wuhan_mianwo'});
 assert.match(restored.element('#sheet').innerHTML, /aria-pressed="true" data-action="pickMeal" data-v="午餐"/);
 assert.match(restored.element('#sheet').innerHTML, /半份 · 33g/);
-restored.element('[data-action=dietAddConfirm]').dataset.id = 'wuhan_mianwo';
 restored.click('setGrams', {g:'33'});
 assert.match(restored.element('#sheet-kcal').textContent, /约 100 kcal/);
-restored.click('dietAddConfirm', {id:'wuhan_mianwo'});
+restored.click('dietAddConfirm');
 assert.equal(App.todayLog().diet.at(-1).meal, '午餐');
 assert.equal(App.todayLog().diet.at(-1).g, 33);
 assert.equal(App.todayLog().diet.at(-1).estimated, true);
@@ -224,16 +223,79 @@ const customFood = searchFoods({cat:'custom', query:'无糖气泡水'})[0];
 assert.equal(customFood.kcal, 0);
 assert.match(restored.element('#sheet').innerHTML, /自制 &lt;无糖气泡水&gt;/);
 assert.equal(App.todayLog().diet.length, 1);
-restored.element('[data-action=dietAddConfirm]').dataset.id = customFood.id;
 restored.input('#sheet-grams', '150');
 assert.match(restored.element('#sheet-kcal').textContent, /约 0 kcal/);
-restored.click('dietAddConfirm', {id:customFood.id});
+restored.click('dietAddConfirm');
 assert.equal(App.todayLog().diet.at(-1).foodId, customFood.id);
 FitUI.foodSearch('');
 restored.click('foodCat', {v:'all'});
 const foodResults = restored.element('#food-results').innerHTML;
 assert.ok(foodResults.indexOf(customFood.id) < foodResults.indexOf('wuhan_mianwo'));
 assert.equal(boot(restored.getSaved()).ctx.App.todayLog().diet.at(-1).g, 150);
+
+const dietDay = App.todayKey();
+const dietLog = App.todayLog();
+const originalTime = dietLog.diet[0].t;
+restored.click('dietEdit', {idx:'0', date:dietDay});
+assert.match(restored.element('#sheet').innerHTML, /id="sheet-grams" value="33"/);
+restored.input('#sheet-grams', '66');
+assert.match(restored.element('#sheet-kcal').textContent, /约 201 kcal/);
+restored.click('pickMeal', {v:'晚餐'});
+restored.click('dietAddConfirm');
+assert.equal(dietLog.diet.length, 2);
+assert.equal(dietLog.diet[0].meal, '晚餐');
+assert.equal(dietLog.diet[0].g, 66);
+assert.equal(dietLog.diet[0].t, originalTime);
+
+dietLog.diet.push({ foodId:'missing_custom_food', name:'历史食堂自选菜', g:60, kcal:99, p:7.5, f:4, c:8, t:'12:00', meal:'午餐' });
+const legacyIdx = String(dietLog.diet.length - 1);
+for (const [grams, kcal] of [[1, 2], [60, 99]]) {
+  restored.click('dietEdit', {idx:legacyIdx, date:dietDay});
+  restored.input('#sheet-grams', String(grams));
+  restored.click('dietAddConfirm');
+  assert.equal(dietLog.diet.at(-1).kcal, kcal);
+}
+assert.equal(dietLog.diet.at(-1).g, 60);
+
+restored.click('focusSearch', {meal:'午餐'});
+restored.click('foodBatchStart');
+restored.click('foodPick', {id:'rice'});
+FitUI.foodSearch('藕汤');
+restored.click('foodPick', {id:'lotus_pork_soup'});
+restored.click('foodPick', {id:'wuhan_mianwo'});
+assert.match(restored.element('#food-draft').innerHTML, /核对午餐（3 样）/);
+restored.click('foodBatchReview');
+restored.click('foodBatchRemove', {id:'wuhan_mianwo'});
+assert.match(restored.element('#sheet').innerHTML, /保存这餐（2 样）/);
+restored.input('#portion-rice', '100', {foodPortion:'rice'});
+restored.input('#portion-lotus_pork_soup', '125', {foodPortion:'lotus_pork_soup'});
+assert.match(restored.element('#batch-kcal').textContent, /整餐约 211 kcal/);
+restored.click('closeSheet');
+restored.click('foodBatchReview');
+assert.match(restored.element('#sheet').innerHTML, /data-food-portion="rice" value="100"/);
+const beforeBatch = dietLog.diet.length;
+restored.input('#portion-rice', '', {foodPortion:'rice'});
+restored.click('foodBatchSave');
+assert.equal(dietLog.diet.length, beforeBatch);
+restored.input('#portion-rice', '100', {foodPortion:'rice'});
+const persist = restored.ctx.localStorage.setItem;
+restored.ctx.localStorage.setItem = () => {throw Error('injected storage failure');};
+restored.click('foodBatchSave');
+assert.equal(dietLog.diet.length, beforeBatch);
+assert.equal(FitUI.foodDraft.items.size, 2);
+restored.ctx.localStorage.setItem = persist;
+restored.click('foodBatchSave');
+restored.click('foodBatchSave');
+assert.equal(FitUI.foodDraft, null);
+assert.equal(dietLog.diet.length, beforeBatch + 2);
+assert.equal(dietLog.diet.at(-2).meal, '午餐');
+assert.equal(dietLog.diet.at(-1).g, 125);
+assert.equal(boot(restored.getSaved()).ctx.App.todayLog().diet.length, beforeBatch + 2);
+restored.click('foodBatchStart');
+restored.click('foodPick', {id:'rice'});
+restored.click('foodBatchCancel');
+assert.equal(FitUI.foodDraft, null);
+assert.equal(dietLog.diet.length, beforeBatch + 2);
 
 for(const file of fs.readdirSync(path.join(root,'js')).filter(f=>f.endsWith('.js')))new vm.Script(read('js/'+file),{filename:file});
 async function checkSW(){
@@ -246,10 +308,10 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=30')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=31')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v30');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v31');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment and custom food; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});

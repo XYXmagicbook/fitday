@@ -8,7 +8,12 @@
   const $ = s => document.querySelector(s);
   const store = {
     load() { try { return JSON.parse(localStorage.getItem("fitday_state") || "null"); } catch (e) { return null; } },
-    save() { try { localStorage.setItem("fitday_state", JSON.stringify(App.S)); } catch (e) { } }
+    save() {
+      try {
+        localStorage.setItem("fitday_state", JSON.stringify(App.S));
+        return true;
+      } catch (e) { return false; }
+    }
   };
 
   const App = window.App = {
@@ -140,7 +145,10 @@
       $("#sheetwrap").classList.remove("hidden");
       sheet.scrollTop = 0;
     },
-    closeSheet() { $("#sheetwrap").classList.add("hidden"); },
+    closeSheet() {
+      window.FitUI.foodSheet = null;
+      $("#sheetwrap").classList.add("hidden");
+    },
     showModal(html) { $("#modal").innerHTML = html; $("#modalwrap").classList.remove("hidden"); },
     closeModal() {
       $("#modalwrap").classList.add("hidden");
@@ -811,7 +819,8 @@
      FitUI：搜索过滤与文件导入
      ============================================================ */
   window.FitUI = {
-    _meal: null,
+    foodSheet: null,
+    foodDraft: null,
     foodFilter: { query: "", cat: "all", limit: 8, meal: null },
     exerciseFilter: { query: "", cat: "all", equip: "all", limit: 24 },
     exSearch(value) { this.updateExercises({ query: value, limit: 24 }); },
@@ -825,6 +834,13 @@
       Object.assign(this.foodFilter, changes);
       const list = $("#food-results");
       if (list) list.innerHTML = window.Views.foodResultsHTML(this.foodFilter);
+    },
+    refreshFoodDraft() {
+      const draft = $("#food-draft");
+      if (draft) draft.innerHTML = window.Views.foodDraftHTML(this.foodDraft);
+      const target = $("#food-target");
+      if (target) target.innerHTML = window.Views.foodTargetHTML(this.foodDraft ? null : this.foodFilter.meal);
+      this.updateFoods({});
     },
     /* 自由拍照：想拍就拍，一天可多张（可选补记日期） */
     photoFile(input) {
@@ -1191,11 +1207,63 @@
       case "moreFoods":
         FitUI.updateFoods({ limit: FitUI.foodFilter.limit + 8 });
         break;
+      case "foodBatchStart":
+        FitUI.foodDraft = { meal: FitUI.foodFilter.meal || A.guessMeal(), items: new Map() };
+        FitUI.refreshFoodDraft();
+        break;
+      case "foodBatchCancel":
+        FitUI.foodDraft = null;
+        FitUI.refreshFoodDraft();
+        break;
       case "foodPick": {
         const food = window.findFood(el.dataset.id);
         if (!food) break;
-        FitUI._meal = FitUI.foodFilter.meal || A.guessMeal();
-        A.showSheet(V.sheetFood(food, FitUI._meal));
+        const draft = FitUI.foodDraft;
+        if (!draft) {
+          openFoodSheet(food);
+          break;
+        }
+        if (!draft.items.delete(food.id)) draft.items.set(food.id, { food, grams: food.portion?.g ?? 100 });
+        FitUI.refreshFoodDraft();
+        break;
+      }
+      case "foodBatchReview":
+        if (FitUI.foodDraft?.items.size) openFoodBatch();
+        break;
+      case "foodBatchRemove":
+        if (!FitUI.foodDraft?.items.delete(el.dataset.id)) break;
+        FitUI.refreshFoodDraft();
+        if (FitUI.foodDraft.items.size) openFoodBatch();
+        else A.closeSheet();
+        break;
+      case "foodBatchSave": {
+        const draft = FitUI.foodDraft;
+        if (!draft?.items.size) break;
+        const items = [...draft.items.values()];
+        if (items.some(item => !foodGrams(item.grams))) return A.toast("请填写每样食物的份量");
+        const entries = items.map(({ food, grams }) => makeDietEntry(food, foodGrams(grams), draft.meal));
+        const log = A.todayLog();
+        if (!saveDiet(log, [...(log.diet || []), ...entries])) break;
+        FitUI.foodDraft = null;
+        finishDietChange("已记入" + draft.meal + " · " + entries.length + " 样食物");
+        break;
+      }
+      case "dietEdit": {
+        const log = A.S.logs[el.dataset.date];
+        const idx = Number(el.dataset.idx);
+        const entry = log?.diet?.[idx];
+        if (!entry) break;
+        const basis = entry.nutritionBase || {
+          basisGrams: Number(entry.g) || 100,
+          kcal: Number(entry.kcal) || 0, p: Number(entry.p) || 0,
+          f: Number(entry.f) || 0, c: Number(entry.c) || 0
+        };
+        const food = {
+          ...basis, id: entry.foodId, name: entry.name, icon: entry.icon,
+          note: entry.estimated ? "估算" : "",
+          portion: { name: "原记录", g: entry.g || 100 }
+        };
+        openFoodSheet(food, { log, idx, entry });
         break;
       }
       case "setGrams": {
@@ -1204,44 +1272,51 @@
         break;
       }
       case "pickMeal": {
-        FitUI._meal = el.dataset.v;
+        const selection = FitUI.foodSheet || FitUI.foodDraft;
+        if (!selection) break;
+        selection.meal = el.dataset.v;
         document.querySelectorAll("#meal-chips .chip").forEach(chip => {
-          const selected = chip.dataset.v === FitUI._meal;
+          const selected = chip.dataset.v === selection.meal;
           chip.classList.toggle("on", selected);
           chip.setAttribute("aria-pressed", selected);
         });
+        if (selection === FitUI.foodDraft) $("#food-draft").innerHTML = V.foodDraftHTML(selection);
         break;
       }
       case "dietAddConfirm": {
-        const f = window.findFood(el.dataset.id);
-        const gEl = $("#sheet-grams");
-        const g = Math.round(+(gEl ? gEl.value : 100));
-        if (!f || !Number.isFinite(g) || g <= 0) return A.toast("请输入正确的克数");
-        const n = window.foodNutri(f, g);
-        const log = A.todayLog();
-        if (!log.diet) log.diet = [];
-        const meal = FitUI._meal || A.guessMeal();
-        log.diet.push({
-          foodId: f.id, name: f.name, icon: f.icon, g, ...n, meal,
-          estimated: /估算/.test(f.note || ""), t: new Date().toTimeString().slice(0, 5)
-        });
-        store.save();
-        A.closeSheet();
-        const scrollTop = $("#app").scrollTop;
-        A.render();
-        $("#app").scrollTop = scrollTop;
-        A.toast("已记入" + meal + " · " + f.name + " " + g + "g ✓");
+        const selection = FitUI.foodSheet;
+        if (!selection) break;
+        const { food, meal, edit } = selection;
+        const g = foodGrams($("#sheet-grams")?.value);
+        if (!g) return A.toast("请输入正确的克数");
+        const log = edit?.log || A.todayLog();
+        const next = [...(log.diet || [])];
+        const record = makeDietEntry(food, g, meal);
+        if (edit) {
+          if (next[edit.idx] !== edit.entry) return A.toast("这条记录已变动，请重新打开");
+          next[edit.idx] = { ...edit.entry, ...record, t: edit.entry.t };
+        } else {
+          next.push(record);
+        }
+        if (!saveDiet(log, next)) break;
+        finishDietChange(edit ? "已保存 · " + meal + " · " + food.name : "已记入" + meal + " · " + food.name + " " + g + "g ✓");
         break;
       }
       case "dietDel": {
-        const log = A.todayLog();
-        (log.diet || []).splice(+el.dataset.idx, 1);
-        store.save(); A.render();
+        const log = A.S.logs[el.dataset.date];
+        const idx = Number(el.dataset.idx);
+        if (!log?.diet?.[idx]) break;
+        const next = log.diet.filter((_, index) => index !== idx);
+        if (saveDiet(log, next)) finishDietChange("已删除这条食物记录");
         break;
       }
       case "focusSearch": {
         FitUI.foodFilter.meal = el.dataset.meal;
-        $("#food-target").innerHTML = V.foodTargetHTML(FitUI.foodFilter.meal);
+        $("#food-target").innerHTML = V.foodTargetHTML(FitUI.foodDraft ? null : FitUI.foodFilter.meal);
+        if (FitUI.foodDraft) {
+          FitUI.foodDraft.meal = el.dataset.meal;
+          $("#food-draft").innerHTML = V.foodDraftHTML(FitUI.foodDraft);
+        }
         const search = $("#food-search");
         if (search) {
           search.focus();
@@ -1276,8 +1351,13 @@
         FitUI.updateFoods({});
         const count = $("#food-count");
         if (count) count.textContent = window.allFoods().length + " 种";
-        FitUI._meal = FitUI.foodFilter.meal || A.guessMeal();
-        A.showSheet(V.sheetFood(food, FitUI._meal));
+        if (FitUI.foodDraft) {
+          FitUI.foodDraft.items.set(food.id, { food, grams: food.portion.g });
+          FitUI.refreshFoodDraft();
+          A.closeSheet();
+        } else {
+          openFoodSheet(food);
+        }
         break;
       }
 
@@ -1604,18 +1684,73 @@
     }
   }
 
+  function foodGrams(value) {
+    const grams = Math.round(Number(value));
+    return Number.isSafeInteger(grams) && grams > 0 ? grams : 0;
+  }
+
+  function openFoodSheet(food, edit) {
+    const meal = edit?.entry.meal || FitUI.foodFilter.meal || App.guessMeal();
+    FitUI.foodSheet = { food, meal, edit };
+    App.showSheet(window.Views.sheetFood(food, meal, edit?.entry));
+  }
+
+  function makeDietEntry(food, g, meal) {
+    const { kcal, p, f, c, basisGrams = 100 } = food;
+    return {
+      foodId: food.id, name: food.name, icon: food.icon, g, ...window.foodNutri(food, g), meal,
+      nutritionBase: { kcal, p, f, c, basisGrams },
+      estimated: /估算/.test(food.note || ""), t: new Date().toTimeString().slice(0, 5)
+    };
+  }
+
+  function saveDiet(log, next) {
+    const previous = log.diet;
+    log.diet = next;
+    if (store.save()) return true;
+    if (previous) log.diet = previous;
+    else delete log.diet;
+    App.toast("保存失败，食物记录暂未变动");
+    return false;
+  }
+
+  function finishDietChange(message) {
+    App.closeSheet();
+    const page = $("#app");
+    const scrollTop = page.scrollTop;
+    App.render();
+    page.scrollTop = scrollTop;
+    App.toast(message);
+  }
+
+  function openFoodBatch() {
+    FitUI.foodSheet = null;
+    App.showSheet(window.Views.sheetFoodBatch(FitUI.foodDraft));
+    updateBatchKcal();
+  }
+
+  function updateBatchKcal() {
+    const items = [...FitUI.foodDraft.items.values()];
+    const info = $("#batch-kcal");
+    if (!info) return;
+    if (items.some(item => !foodGrams(item.grams))) {
+      info.textContent = "请填写每样食物的份量";
+      return;
+    }
+    const total = items.reduce((sum, { food, grams }) => sum + window.foodNutri(food, foodGrams(grams)).kcal, 0);
+    info.textContent = "整餐约 " + total + " kcal";
+  }
+
   function updateSheetKcal() {
-    const el = document.querySelector("[data-action=dietAddConfirm]");
-    if (!el) return;
-    const f = window.findFood(el.dataset.id);
-    const g = Math.round(+(($("#sheet-grams") || {}).value));
+    const food = FitUI.foodSheet?.food;
+    const grams = foodGrams($("#sheet-grams")?.value);
     const info = $("#sheet-kcal");
-    if (!f || !info) return;
-    if (!Number.isFinite(g) || g <= 0) {
+    if (!food || !info) return;
+    if (!grams) {
       info.textContent = "请输入大于 0 的克数";
       return;
     }
-    const n = window.foodNutri(f, g);
+    const n = window.foodNutri(food, grams);
     info.textContent = "约 " + n.kcal + " kcal · 蛋白 " + n.p + "g";
   }
 
@@ -1653,6 +1788,11 @@
 
   document.addEventListener("input", e => {
     if (e.target.id === "sheet-grams") updateSheetKcal();
+    const item = FitUI.foodDraft?.items.get(e.target.dataset?.foodPortion);
+    if (item) {
+      item.grams = e.target.value;
+      updateBatchKcal();
+    }
   });
 
   document.addEventListener("change", e => {

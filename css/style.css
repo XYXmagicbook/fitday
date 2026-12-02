@@ -695,7 +695,7 @@ button.library-exercise {
 .foodrow .f-mid span { display: block; font-size: 11px; color: var(--sub); margin-top: 2px; }
 .foodrow .f-kcal { font-weight: 800; font-size: 14px; color: #F28A2E; }
 .foodrow .f-kcal i { font-style: normal; font-size: 10px; color: var(--sub); font-weight: 400; }
-.foodrow .f-del { background: none; border: none; color: var(--dim); font-size: 15px; cursor: pointer; padding: 4px; }
+.foodrow .f-del, .food-draft-row .f-del { background: none; border: none; color: var(--dim); font-size: 15px; cursor: pointer; padding: 4px; }
 
 .searchbar { display: flex; gap: 8px; margin-bottom: 10px; }
 .result-list .foodrow { cursor: pointer; }
@@ -705,6 +705,13 @@ button.library-exercise {
 .food-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--sub); font-size: 13px; }
 .food-target .link, #food-results .link { border: 0; padding: 4px; background: transparent; color: var(--orange); font: inherit; font-weight: 700; cursor: pointer; }
 .food-portions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.food-edit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.food-edit > .small { flex: none; color: var(--sub); }
+.food-draft-bar, .food-review-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+#food-results .result[aria-pressed="true"] { background: var(--orange-bg); }
+.food-draft-row { display: grid; grid-template-columns: minmax(0, 1fr) 75px auto auto; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.food-draft-row input { padding: 8px; }
+.food-preview { margin: 8px 2px; }
 .empty-tip { text-align: center; color: var(--sub); font-size: 13px; padding: 26px 0 10px; }
 
 /* ---------- 饮水 ---------- */

@@ -568,7 +568,7 @@ window.findFood = function (id) {
 };
 /* 按克数计算营养 */
 window.foodNutri = function (food, grams) {
-  const k = grams / 100;
+  const k = grams / (food.basisGrams ?? 100);
   return {
     kcal: Math.round(food.kcal * k),
     p: +(food.p * k).toFixed(1),
