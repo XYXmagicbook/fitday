@@ -308,10 +308,30 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=31')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=32')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v31');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v32');
 }
 checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+
+const measure = boot(restored.getSaved());
+assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);
+measure.click('nav|report');
+assert.match(measure.element('#app').innerHTML, /成长报告/);
+assert.match(measure.element('#app').innerHTML, /data-action="openMeasure"/);
+measure.click('openMeasure');
+assert.match(measure.element('#sheet').innerHTML, /id="ms-thigh_l"/);
+measure.element('#ms-thigh_l').value = '56.4';
+measure.element('#ms-thigh_r').value = '56.1';
+measure.click('saveMeasure');
+const latestMeasure = measure.getSaved().logs[measure.ctx.App.todayKey()].measures;
+assert.equal(latestMeasure.thigh_l, 56.4);
+assert.equal(latestMeasure.thigh_r, 56.1);
+measure.click('repMetric', {v:'thigh_l'});
+assert.match(measure.element('#app').innerHTML, /56\.4\s*cm/);
+measure.ctx.App.S.logs['2000-01-01'] = {measures:{thigh_l:57.1}};
+measure.click('repSeg', {v:'month'});
+assert.match(measure.element('#app').innerHTML, /<polyline points=/);
+assert.match(measure.element('#app').innerHTML, />56\.4cm<\/text>/);

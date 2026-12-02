@@ -330,20 +330,17 @@ window.Views = (function () {
   function sheetMeasure() {
     const log = window.App.todayLog();
     const m = log.measures || {};
-    const field = (k, label, unit, ph) => `
-      <div><label class="fl">${label} (${unit})</label><input type="number" id="ms-${k}" value="${m[k] || ""}" step="0.1" placeholder="${ph}"></div>`;
+    const examples = {weight:"55.0", waist:"68.0", chest:"88.0", hip:"92.0", thigh_l:"52.0", thigh_r:"52.0", arm_l:"26.0", arm_r:"26.0"};
+    const field = ({ key, name, unit }) => {
+      const value = m[key] ?? (key === "weight" ? log.weight : "");
+      return `<div><label class="fl" for="ms-${key}">${name} (${unit})</label>
+        <input type="number" id="ms-${key}" value="${esc(value)}" inputmode="decimal" min="0.1" step="0.1" placeholder="${examples[key]}"></div>`;
+    };
     return `
     <div class="grab"></div><h3 style="margin:4px 0">📏 记录体型</h3>
     <div class="small" style="margin-bottom:6px">晨起空腹量最准；围度软尺贴身不勒肉。只填想记的项也行。</div>
     <div class="ms-grid">
-      ${field("weight", "体重", "kg", "55.0")}
-      ${field("chest", "胸围", "cm", "88.0")}
-      ${field("waist", "腰围", "cm", "68.0")}
-      ${field("hip", "臀围", "cm", "92.0")}
-      ${field("thigh_l", "大腿围(左)", "cm", "52.0")}
-      ${field("thigh_r", "大腿围(右)", "cm", "52.0")}
-      ${field("arm_l", "手臂围(左)", "cm", "26.0")}
-      ${field("arm_r", "手臂围(右)", "cm", "26.0")}
+      ${METRICS.map(field).join("")}
     </div>
     <button class="btn" data-action="saveMeasure" style="margin-top:14px">保存 📏</button>
     <div class="small" style="margin-top:8px">记录后可在「报告 → 体型追踪」看每周/每月曲线变化。</div>`;
@@ -401,7 +398,7 @@ window.Views = (function () {
         <line x1="24" y1="51" x2="42" y2="51"/><line x1="24" y1="93" x2="42" y2="93"/><line x1="24" y1="135" x2="42" y2="135"/>
       </g></svg>`;
   }
-  function sparkline(pts, w, h) {
+  function sparkline(pts, w, h, unit = "kg") {
     if (!pts || pts.length < 2) return `<div class="empty-tip">记录3次以上体重即可看到曲线 📈</div>`;
     const ws = pts.map(p => p.w), min = Math.min(...ws) - 0.8, max = Math.max(...ws) + 0.8;
     const X = i => 10 + i * (w - 20) / (pts.length - 1);
@@ -412,7 +409,7 @@ window.Views = (function () {
     return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">
       <polyline points="${line}" fill="none" stroke="#FF7A3D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
       ${dots}
-      <text x="${(w - 10)}" y="${Y(last.w) - 10}" fill="#34C98E" font-size="12" text-anchor="end">${last.w}kg</text></svg>`;
+      <text x="${(w - 10)}" y="${Y(last.w) - 10}" fill="#34C98E" font-size="12" text-anchor="end">${esc(last.w)}${unit}</text></svg>`;
   }
   function goalTag(goal) { const g = window.FitEngine.GOALS[goal]; return `<span class="goal-tag">${g.icon} ${g.name}</span>`; }
 
@@ -1521,7 +1518,7 @@ window.Views = (function () {
     const mAll = measureHistory(app.S.logs, metric);
     const mRecent = mAll.slice(seg === "week" ? -8 : -30);
     const mDiff = mRecent.length >= 2 ? Math.round((mRecent[mRecent.length - 1].w - mRecent[0].w) * 10) / 10 : null;
-    const hist = window.FitEngine.weightHistory(app.S.logs);
+    const earned = window.FitAchv.checkAll(app.S).filter(result => result.earned);
     const streak = app.streakObj();
     const photoCnt = (app.photoCache || []).length;
     return `
@@ -1535,7 +1532,7 @@ window.Views = (function () {
         <div class="chips" id="metric-chips" style="margin-bottom:6px">
           ${METRICS.map(m => `<span class="chip ${metric === m.key ? "on" : ""}" data-action="repMetric" data-v="${m.key}">${m.icon} ${m.name}</span>`).join("")}
         </div>
-        <div class="chart-wrap">${mRecent.length >= 2 ? sparkline(mRecent, 340, 130) : `<div class="empty-tip">记录 2 次以上即可看到${met.name}曲线 📈</div>`}</div>
+        <div class="chart-wrap">${mRecent.length >= 2 ? sparkline(mRecent, 340, 130, met.unit) : `<div class="empty-tip">${mRecent.length ? `最近一次 ${esc(mRecent[0].w)} ${met.unit}<br>` : ""}累计记录两天即可查看${met.name}曲线</div>`}</div>
         ${mRecent.length >= 2 && mDiff !== null ? `<div class="sub" style="text-align:center;margin-top:2px">这段时间${met.name}${mDiff <= 0 ? "减少了" : "增加了"} <b style="color:${mDiff <= 0 ? "var(--green)" : "var(--orange)"}">${Math.abs(mDiff)}${met.unit}</b>${metric !== "weight" && mDiff <= 0 ? "，继续保持！" : ""}</div>` : ""}
         <div class="small" style="margin-top:6px">${metric === "weight" ? "建议每天早晨空腹、同一状态称重，看趋势不看单日。" : "围度软尺贴身不勒肉，每周固定一天量最可比。"}</div>
       </div>
@@ -1555,7 +1552,7 @@ window.Views = (function () {
         <div class="sg"><b>${fullDays}</b><span>三环全亮天数</span></div>
         <div class="sg"><b>${streak.days}</b><span>连续打卡天数</span></div>
       </div>
-      <div class="card"><h3>🏅 成就殿堂</h3><div class="achv-strip">${window.FitAchv.checkAll(S).filter(r=>r.earned).slice(0,5).map(r=>window.FitAchv.badgeSVG(r.badge,true)).join("")}<button class="more" data-action="nav|achievements" style="align-self:center;margin-left:auto">全部${window.FitAchv.checkAll(S).filter(r=>r.earned).length}枚 ›</button></div></div>
+      <div class="card"><h3>🏅 成就殿堂</h3><div class="achv-strip">${earned.slice(0,5).map(r=>window.FitAchv.badgeSVG(r.badge,true)).join("")}<button class="more" data-action="nav|achievements" style="align-self:center;margin-left:auto">全部${earned.length}枚 ›</button></div></div>
       <button class="btn ghost" data-action="nav|weeklyReport" style="margin-bottom:10px">📊 每周健康报告</button>
       <button class="btn ghost" data-action="nav|func_videos" style="margin-bottom:20px">📺 B站跟练视频</button>
     </div>`;

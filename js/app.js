@@ -1535,17 +1535,25 @@
       }
       case "saveMeasure": {
         const log = A.todayLog();
-        const keys = ["weight", "chest", "waist", "hip", "thigh", "arm"];
         const vals = {};
-        let any = false;
-        keys.forEach(k => {
-          const v = +(($("#ms-" + k) || {}).value || 0);
-          if (v > 0) { vals[k] = v; any = true; }
-        });
-        if (!any) { A.toast("至少填一项哦"); break; }
-        log.measures = Object.assign(log.measures || {}, vals);
+        for (const { key, name } of V.METRICS) {
+          const value = ($("#ms-" + key)?.value || "").trim();
+          if (!value) continue;
+          const number = Number(value);
+          if (!Number.isFinite(number) || number <= 0) return A.toast("请填写有效的" + name);
+          vals[key] = number;
+        }
+        if (!Object.keys(vals).length) return A.toast("至少填一项哦");
+        const previous = { ...log };
+        log.measures = { ...log.measures, ...vals };
         if (vals.weight) log.weight = vals.weight;
-        store.save();
+        if (!store.save()) {
+          for (const key of ["measures", "weight"]) {
+            if (Object.hasOwn(previous, key)) log[key] = previous[key];
+            else delete log[key];
+          }
+          return A.toast("保存失败，请重试");
+        }
         A.closeSheet(); A.render();
         A.toast("体型数据已记录 📏", true);
         break;
@@ -1555,6 +1563,7 @@
         if (!v || v < 25 || v > 300) return A.toast("请输入正确体重");
         const log = A.todayLog();
         log.weight = v;
+        if (log.measures?.weight) log.measures.weight = v;
         A.S.profile.weight = v;
         A.S.plan = E.buildPlan(A.S.profile);
         store.save(); A.render();
