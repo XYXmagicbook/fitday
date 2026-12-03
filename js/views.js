@@ -690,13 +690,13 @@ window.Views = (function () {
 
   function workoutMoveDetails(workout) {
     if (!Array.isArray(workout.moves)) return "";
-    return workout.moves.map(move => `<div class="small workout-note">
+    return workout.moves.map(move => `<span class="small workout-note">
       ${esc(move.name)} · ${move.sets.length} 组
       ${move.sets.map((set, index) => {
         const text = strengthSetText(set);
-        return text ? `<span>第 ${index + 1} 组 ${text}</span>` : "";
+        return text ? `<span>第 ${esc(set.number ?? index + 1)} 组 ${text}</span>` : "";
       }).filter(Boolean).join(" · ")}
-    </div>`).join("");
+    </span>`).join("");
   }
 
   function todayTrainingCard(day, weight, workoutMinutes, date) {
@@ -1479,9 +1479,10 @@ window.Views = (function () {
       return kc > 0 && kc >= band[0] && kc <= band[1];
     }).length : 0;
     const strength = weeklyStrength(S.logs, weekLogs[0].key, weekLogs[6].key);
-    const missing = weekLogs.flatMap(day => day.log.workouts || [])
-      .flatMap(workout => workout.moves || []).flatMap(move => move.sets || [])
-      .filter(set => set.reps == null).length;
+    const loggedSets = weekLogs.flatMap(day => day.log.workouts || [])
+      .flatMap(workout => workout.moves || []).flatMap(move => move.sets || []);
+    const missingReps = loggedSets.filter(set => set.reps == null).length;
+    const missingWeight = loggedSets.filter(set => set.weight == null).length;
     const dietTip = dietDays ? "统计基于已记录的饮食" : "近 7 天暂无饮食记录";
     const weightTip = wTrend === null
       ? weights.length ? "近 7 天记录了 1 次体重" : "近 7 天暂无体重记录"
@@ -1516,7 +1517,10 @@ window.Views = (function () {
             move.delta > 0 ? "比上次多 " + move.delta + " 组" : ""].filter(Boolean).join(" · ");
           return `<div class="meal-line"><span class="mn">${esc(move.name)}</span><span class="mk">${summary}</span></div>`;
         }).join("")}
-        ${missing ? `<div class="small">本周有 ${missing} 组未填实际次数</div>` : ""}
+        ${missingReps || missingWeight ? `<div class="small">${[
+          missingReps ? missingReps + " 组未填次数" : "",
+          missingWeight ? missingWeight + " 组未填重量" : ""
+        ].filter(Boolean).join(" · ")}</div>` : ""}
       </div>` : ""}
       <div class="card"><h3>⚖ 体重趋势</h3>
         <div class="weekly-tip">${weightTip}</div>

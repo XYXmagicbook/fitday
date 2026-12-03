@@ -614,7 +614,7 @@
   function collectWorkoutMoves() {
     return WO.course.blocks.flatMap((block, index) => {
       const sets = WO.setsDone[index].flatMap((done, setIndex) => done
-        ? [WO.setDetails[index][setIndex] || { weight: null, reps: null }] : []);
+        ? [{ weight: null, reps: null, ...WO.setDetails[index][setIndex], number: setIndex + 1 }] : []);
       const name = block.name || woEx(block.ex)?.name || block.ex;
       return sets.length ? [{ key: workoutMoveKey(block), name, sets }] : [];
     });
@@ -1833,7 +1833,7 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 35</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 36</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
@@ -1858,7 +1858,7 @@
           metric("导航栏底端", tab.bottom),
           "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
         ];
-        A.showModal(`<h4>底部布局 · 版本 35</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+        A.showModal(`<h4>底部布局 · 版本 36</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
           <button class="btn" data-action="closeModal">关闭</button>`);
         break;
       }
