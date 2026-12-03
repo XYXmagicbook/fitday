@@ -652,7 +652,36 @@ window.Views = (function () {
     }).join("")}</div>`;
   }
 
-  function todayTrainingCard(day, weight, workoutMinutes) {
+  function hasDailyRecord(log) {
+    return Boolean(log && (log.workouts?.length || log.diet?.length || log.water?.length ||
+      log.weight || log.photos || METRICS.some(({ key }) => log.measures?.[key])));
+  }
+
+  function recentRecords(app) {
+    const today = new Date();
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+      const key = app.dayKey(date);
+      return { key, weekday: WDN[(date.getDay() + 6) % 7], day: date.getDate(), recorded: hasDailyRecord(app.S.logs[key]) };
+    });
+    const count = days.filter(day => day.recorded).length;
+    return `<section class="card recent-records">
+      <h3>近 7 天记录 <span class="small">已记 ${count} 天</span></h3>
+      <div class="recent-days">
+        ${days.map(({ key, weekday, day, recorded }, i) => `<button type="button"
+          class="recent-day ${recorded ? "recorded" : ""} ${i === 6 ? "current" : ""}"
+          data-action="calDay" data-date="${key}"
+          aria-label="${key} ${i === 6 ? "今天" : weekday} · ${recorded ? "有记录" : "暂无记录"}"
+          ${i === 6 ? 'aria-current="date"' : ""}>
+          <span class="recent-day-label">${i === 6 ? "今天" : weekday.slice(1)}</span>
+          <span>${day}</span>
+          <span class="recent-day-mark" aria-hidden="true">${recorded ? "✓" : "·"}</span>
+        </button>`).join("")}
+      </div>
+    </section>`;
+  }
+
+  function todayTrainingCard(day, weight, workoutMinutes, date) {
     const training = day.type === "strength" || day.type === "cardio";
     const est = dayEst(day, weight);
     const course = day.type === "cardio" ? window.findCourse(day.courseId) : null;
@@ -666,7 +695,8 @@ window.Views = (function () {
       <p class="small">${training ? esc(detail) : day.type === "active" ? "可选恢复活动：散步或拉伸" : "今天没有安排训练"}
         ${workoutMinutes ? `<span class="today-done">已记 ${Math.round(workoutMinutes)} 分钟</span>` : ""}</p>
       <div class="today-focus-actions">
-        ${training ? `<button class="btn" data-action="${action}">开始训练</button>` : ""}
+        ${workoutMinutes > 0 ? `<button class="btn" data-action="calDay" data-date="${date}">查看今日记录</button>` : ""}
+        ${training ? `<button class="btn${workoutMinutes > 0 ? " ghost" : ""}" data-action="${action}">${workoutMinutes > 0 ? "打开计划训练" : "开始训练"}</button>` : ""}
         <button class="btn ghost" data-action="customPlanOpen|${day.wd}">${day.custom ? "编辑我的安排" : "自定义训练"}</button>
       </div>
     </section>`;
@@ -696,14 +726,14 @@ window.Views = (function () {
     <div class="home-head">
       <div class="avatar" data-action="avatarOpen">${avatarHTML(p)}</div>
       <div class="who"><b>${hello}，${esc(p.name || "FitDayer")}</b>${goalTag(plan.goal)}</div>
-      <div class="streak"><b>${streak.days}</b>连续打卡(天)</div>
     </div>
-    ${todayTrainingCard(dayPlan, p.weight, s.workout)}
+    ${todayTrainingCard(dayPlan, p.weight, s.workout, app.todayKey())}
     <div class="today-log-actions" aria-label="快速记录">
       <button data-action="workoutLogOpen"><span>🏃</span>记运动</button>
       <button data-action="nav|diet"><span>🍎</span>记饮食</button>
       <button data-action="nav|water"><span>💧</span>记饮水</button>
     </div>
+    ${recentRecords(app)}
     <div class="mascot-card">
       <div class="mascot">${mascotSVG(theme.id, "home")}</div>
       <div class="mascot-bubble">
@@ -1822,7 +1852,7 @@ window.Views = (function () {
     esc, logo, exIcon, stars, lvName, ring, cupSVG, sparkline, goalTag,
     muscleSVG, vidLinks, dayEst, MASCOTS, THEMES, mascotSVG, themeOf, sloganOf,
     avatarHTML, sheetAvatar, sheetFont, videoBlock, sheetTheme, sheetCycle,
-    album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
+    hasDailyRecord, album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
     onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
     course, exercise, diet, foodResultsHTML, foodDraftHTML, foodTargetHTML, foodRow, water, calendar, dayTag,

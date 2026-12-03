@@ -298,6 +298,42 @@ assert.equal(FitUI.foodDraft, null);
 assert.equal(dietLog.diet.length, beforeBatch + 2);
 
 for(const file of fs.readdirSync(path.join(root,'js')).filter(f=>f.endsWith('.js')))new vm.Script(read('js/'+file),{filename:file});
+const habits = boot(restored.getSaved());
+const habitsApp = habits.ctx.App;
+const recentDate = offset => {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return habitsApp.dayKey(date);
+};
+habitsApp.S.logs = {
+  [recentDate(-7)]: {workouts:[{name:'窗外记录',min:10}]},
+  [recentDate(-6)]: {water:[{ml:100}]},
+  [recentDate(-5)]: {diet:[{name:'无糖饮料',kcal:0}]},
+  [recentDate(-4)]: {measures:{thigh_l:56.4}},
+  [recentDate(-3)]: {photos:1},
+  [recentDate(-2)]: {diet:[],water:[]},
+  [recentDate(1)]: {workouts:[{name:'未来记录',min:15}]}
+};
+habitsApp.render();
+let home = habits.element('#app').innerHTML;
+assert.match(home, /近 7 天记录.*已记 4 天/);
+assert.equal((home.match(/class="recent-day /g) || []).length, 7);
+assert.doesNotMatch(home, /查看今日记录|连续打卡\(天\)/);
+habits.click('calDay', {date:recentDate(-4)});
+assert.match(habits.element('#sheet').innerHTML, /56\.4 cm/);
+habits.click('calDay', {date:recentDate(-2)});
+assert.match(habits.element('#sheet').innerHTML, /这天暂无记录/);
+habitsApp.logWorkout(null, '快走', 12, 0, '自记');
+habitsApp.render();
+home = habits.element('#app').innerHTML;
+assert.match(home, /已记 5 天/);
+assert.match(home, /查看今日记录/);
+assert.match(home, /aria-current="date"/);
+habits.click('calDay', {date:recentDate(0)});
+assert.match(habits.element('#sheet').innerHTML, /快走/);
+assert.match(habits.element('#sheet').innerHTML, /12分钟/);
+assert.match(boot(habits.getSaved()).element('#app').innerHTML, /已记 5 天/);
+
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
  const scope='https://example.test/fitday/';
@@ -308,13 +344,13 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=32')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=33')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v32');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v33');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records and workout review; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
 const measure = boot(restored.getSaved());
 assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);

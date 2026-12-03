@@ -472,6 +472,14 @@ button.library-exercise {
   color: var(--txt); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .today-log-actions button span { margin-right: 4px; }
+.recent-records h3 { justify-content: space-between; gap: 8px; }
+.recent-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.recent-day { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 52px; padding: 4px 0; border: 1px solid transparent; border-radius: 10px; background: var(--card2); color: var(--txt); font: inherit; font-size: 13px; cursor: pointer; }
+.recent-day-label { font-size: 10px; color: var(--sub); }
+.recent-day.recorded { background: var(--green-bg); font-weight: 700; }
+.recent-day.current { border-color: var(--orange); }
+.recent-day-mark { color: var(--sub); font-weight: 800; line-height: 1; }
+.recent-day.recorded .recent-day-mark { color: var(--green); }
 .editor-heading h3 { margin: 0; overflow-wrap: anywhere; }
 .editor-close { min-width: 44px; background: var(--card2); font-size: 20px; flex: none; }
 .editor-actions { margin-top: 14px; }

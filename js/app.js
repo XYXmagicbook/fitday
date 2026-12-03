@@ -1385,13 +1385,20 @@
         const log = A.S.logs[key] || {};
         const st = E.dayStatus(log, A.S.plan);
         const workouts = log.workouts || [];
-        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${V.esc(key)} 的记录</h3>
+        const measures = V.METRICS.flatMap(metric => {
+          const value = log.measures?.[metric.key] ?? (metric.key === "weight" ? log.weight : null);
+          return value ? [`<div class="meal-line"><span class="mn">${metric.icon} ${metric.name}</span><span class="mk">${V.esc(value)} ${metric.unit}</span></div>`] : [];
+        });
+        const details = V.hasDailyRecord(log) ? `
           <div class="meal-line"><span class="mn">🏃 运动</span><span class="mk">${workouts.length ? workouts.reduce((total, w) => total + w.min, 0) + "分钟" : "未记录"}</span></div>
           ${workouts.map(w => `<div class="meal-line"><span class="mn">${V.esc(w.name)}${w.note ? `<span class="small workout-note">${V.esc(w.note)}</span>` : ""}</span><span class="mk">${w.min}分钟</span></div>`).join("")}
           <div class="meal-line"><span class="mn">🍎 饮食</span><span class="mk">${(log.diet || []).length}条 · ${(log.diet || []).reduce((a, b) => a + b.kcal, 0)}kcal</span></div>
           <div class="meal-line"><span class="mn">💧 饮水</span><span class="mk">${(log.water || []).reduce((a, b) => a + b.ml, 0)}ml</span></div>
-          ${log.weight ? `<div class="meal-line"><span class="mn">⚖ 体重</span><span class="mk">${log.weight}kg</span></div>` : ""}
-          <div class="sub" style="margin-top:8px">${st.full ? "🎉 这一天三环全亮！" : "继续加油，三环全亮就能点亮这一天"}</div>`);
+          ${measures.join("")}
+          ${log.photos ? `<div class="meal-line"><span class="mn">📸 身材记录</span><span class="mk">${V.esc(log.photos)} 张</span></div>` : ""}
+          ${st.full ? '<div class="sub" style="margin-top:8px">🎉 这一天三环全亮！</div>' : ""}`
+          : '<div class="empty-tip">这天暂无记录</div>';
+        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${V.esc(key)} 的记录</h3>${details}`);
         break;
       }
       case "repSeg": A.S.ui.repSeg = el.dataset.v; store.save(); A.render(); break;
