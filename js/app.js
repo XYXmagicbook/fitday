@@ -261,13 +261,35 @@
       this._goOn = goOn;
     },
     logWorkout(courseId, name, min, kcal, tag, day, details = {}) {
-      if (min < 1) return;
+      if (min < 1) return false;
       const key = details.date || this.todayKey();
       const log = this.S.logs[key] || (this.S.logs[key] = {});
-      if (!log.workouts) log.workouts = [];
+      const previous = log.workouts;
       const laterEntry = details.manual && key !== this.todayKey();
-      log.workouts.push({ courseId, name, min: Math.round(min), kcal: Math.round(kcal), tag: tag || "运动", day: day == null ? this.weekdayIdx() : day, t: laterEntry ? null : new Date().toTimeString().slice(0, 5), manual: !!details.manual, note: details.note || "" });
-      store.save();
+      const workout = {
+        courseId, name, min: Math.round(min), kcal: Math.round(kcal), tag: tag || "运动",
+        day: day == null ? this.weekdayIdx() : day, t: laterEntry ? null : new Date().toTimeString().slice(0, 5),
+        manual: !!details.manual, note: details.note || ""
+      };
+      if (details.moves?.length) workout.moves = details.moves;
+      log.workouts = [...(previous || []), workout];
+      if (store.save()) return true;
+      if (previous) log.workouts = previous;
+      else delete log.workouts;
+      return false;
+    },
+    lastStrengthMove(key) {
+      const dates = Object.keys(this.S.logs).filter(date => date <= this.todayKey()).sort().reverse();
+      for (const date of dates) {
+        const workouts = this.S.logs[date]?.workouts || [];
+        for (let i = workouts.length - 1; i >= 0; i--) {
+          const moves = workouts[i].moves;
+          if (!Array.isArray(moves)) continue;
+          const sets = moves.filter(move => move.key === key).flatMap(move => move.sets || []);
+          if (sets.length) return { date, sets };
+        }
+      }
+      return null;
     },
     /* 从分化课表开始某个力量日 */
     startPlanDay(wd) {
@@ -406,6 +428,12 @@
 
   function startCourseObj(course, tag, wd) {
     if (!course) return;
+    if (App.S.workoutDraft) {
+      App.showModal(`<h4>还有一场训练待继续</h4><div class="mp">${window.Views.esc(App.S.workoutDraft.course.name)}</div>
+        <div class="mbtns"><button class="btn ghost" data-action="closeModal">返回</button>
+        <button class="btn" data-action="woResume">继续训练</button></div>`);
+      return;
+    }
     clearInterval(woTimer);
     const steps = course.type === "strength" ? [] : buildSteps(course);
     WO = {
@@ -413,12 +441,16 @@
       course, steps, idx: 0,
       remain: steps.length ? steps[0].sec : 0,
       total: steps.reduce((a, b) => a + b.sec, 0),
-      elapsed: 0, startedAt: Date.now(), paused: false, done: false,
+      elapsed: 0, activeSeconds: 0, paused: false, done: false,
       tag: tag || null, wd: wd == null ? App.weekdayIdx() : wd,
       setsDone: course.type === "strength" ? course.blocks.map(b => Array(b.sets).fill(false)) : null,
+      setDetails: course.type === "strength" ? course.blocks.map(b => Array(b.sets).fill(null)) : null,
+      lifts: course.type === "strength" ? course.blocks.map(() => ({ weight: "", reps: "" })) : null,
       strengthBlock: 0,
       rest: null
     };
+    App.S.workoutDraft = WO;
+    checkpointWorkout();
     openWO();
     if (WO) woTimer = setInterval(woTick, 1000);
   }
@@ -480,6 +512,36 @@
     el.classList.remove("hidden");
     renderWOMain();
   }
+  function checkpointWorkout(notify = true) {
+    if (store.save()) return true;
+    if (notify) App.toast("训练进度暂未保存，请检查设备存储空间");
+    return false;
+  }
+
+  function resumeWorkout() {
+    if (!App.S.workoutDraft) return;
+    App.closeModal();
+    WO = App.S.workoutDraft;
+    WO.resumeOnModalClose = false;
+    if (WO.rest && !WO.rest.remain) WO.rest = null;
+    if (WO.rest) WO.rest.deadline = Date.now() + WO.rest.remain * 1000;
+    WO.paused = false;
+    checkpointWorkout();
+    clearInterval(woTimer);
+    openWO();
+    if (WO) woTimer = setInterval(woTick, 1000);
+  }
+
+  function suspendWorkout() {
+    if (!WO) return;
+    setWorkoutPaused(true);
+    WO.resumeOnModalClose = false;
+    if (!checkpointWorkout()) return;
+    App.closeModal();
+    closeWO();
+    App.toast("进度已保存，可从首页继续");
+  }
+
   function closeWO() {
     clearInterval(woTimer); woTimer = null;
     const el = $("#wo"); if (el) el.classList.add("hidden");
@@ -488,8 +550,12 @@
   }
 
   function woTick() {
-    if (!WO) return;
+    if (!WO || document.hidden) return;
     if (WO.mode === "strength") {
+      if (!WO.paused) {
+        WO.activeSeconds++;
+        if (WO.activeSeconds % 5 === 0) checkpointWorkout(false);
+      }
       if (WO.rest && !WO.paused) {
         WO.rest.remain = remainingRest(WO.rest);
         if (WO.rest.remain === 0) endStrengthRest(true);
@@ -501,6 +567,7 @@
     const cur = woCur();
     if (!cur) return;
     WO.remain--; WO.elapsed++;
+    if (WO.elapsed % 5 === 0 && WO.remain > 0) checkpointWorkout(false);
     if (WO.remain <= 0) {
       if (cur.phase === "work") App.beep(1);
       advanceStep();
@@ -515,6 +582,7 @@
     WO.rest = null;
     WO.paused = false;
     if (ring) App.beep(3);
+    checkpointWorkout();
     renderWOMain();
   }
 
@@ -529,6 +597,7 @@
       }
     }
     WO.paused = paused;
+    checkpointWorkout();
     renderWOMain();
   }
 
@@ -538,11 +607,34 @@
     return b < 0 ? null : { b, s: WO.setsDone[b].indexOf(false) };
   }
 
+  function workoutMoveKey(block) {
+    return block.ex || "custom:" + block.name.trim().normalize("NFKC").toLowerCase();
+  }
+
+  function collectWorkoutMoves() {
+    return WO.course.blocks.flatMap((block, index) => {
+      const sets = WO.setsDone[index].flatMap((done, setIndex) => done
+        ? [WO.setDetails[index][setIndex] || { weight: null, reps: null }] : []);
+      const name = block.name || woEx(block.ex)?.name || block.ex;
+      return sets.length ? [{ key: workoutMoveKey(block), name, sets }] : [];
+    });
+  }
+
   function markStrengthSet(b, s, fromMain) {
     if (!WO || WO.mode !== "strength" || typeof WO.setsDone[b]?.[s] !== "boolean") return;
     if (fromMain && (WO.rest || WO.setsDone[b][s])) return;
     const marks = WO.setsDone[b];
+    let record = null;
+    if (!marks[s] && fromMain) {
+      const lift = WO.lifts[b];
+      const weight = lift.weight === "" ? null : Number(lift.weight);
+      const reps = lift.reps === "" ? null : Number(lift.reps);
+      if (weight !== null && (!Number.isFinite(weight) || weight < 0)) return App.toast("请输入有效重量（kg）");
+      if (reps !== null && (!Number.isSafeInteger(reps) || reps <= 0)) return App.toast("实际次数须为正整数");
+      record = { weight, reps };
+    }
     marks[s] = !marks[s];
+    WO.setDetails[b][s] = record;
     WO.strengthBlock = b;
     if (marks[s]) {
       if (allSetsDone()) { finishWO(); return; }
@@ -556,6 +648,7 @@
     }
     const body = fromMain && $("#wo .wo-body");
     if (body) body.scrollTop = 0;
+    checkpointWorkout();
     renderWOMain();
   }
 
@@ -564,6 +657,7 @@
     WO.idx++;
     if (WO.idx >= WO.steps.length) { finishWO(); return; }
     WO.remain = WO.steps[WO.idx].sec;
+    checkpointWorkout();
     renderWOMain();
   }
 
@@ -577,16 +671,18 @@
     WO.done = true;
     const c = WO.course;
     let min, kcal;
+    let moves;
     if (WO.mode === "strength") {
-      const did = WO.setsDone.reduce((a, arr) => a + arr.filter(Boolean).length, 0);
+      moves = collectWorkoutMoves();
+      const did = moves.reduce((count, move) => count + move.sets.length, 0);
       if (c.custom) {
-        min = did ? Math.max(1, Math.round((Date.now() - WO.startedAt) / 60000)) : 0;
+        min = did ? Math.max(1, Math.round(WO.activeSeconds / 60)) : 0;
         kcal = 0;
       } else {
         const st = window.courseStats(c, App.S.profile.weight);
         const total = c.blocks.reduce((a, b) => a + b.sets, 0);
         const frac = did / (total || 1);
-        min = st.min * frac; kcal = st.kcal * frac;
+        min = did ? Math.max(1, st.min * frac) : 0; kcal = st.kcal * frac;
       }
     } else {
       const st = c.type === "single" ? { kcal: window.exKcal(woEx(c.singleEx), App.S.profile.weight, WO.elapsed / 60) } : window.courseStats(c, App.S.profile.weight);
@@ -594,31 +690,33 @@
       min = WO.elapsed / 60;
       kcal = c.type === "single" ? st.kcal : st.kcal * frac;
     }
-    App.logWorkout(c.id || null, c.name, min, kcal, WO.tag, WO.wd);
-    clearInterval(woTimer); woTimer = null;
-    const el = $("#wo"); if (el) el.classList.add("hidden");
-    WO = null;
+    const draft = WO;
+    delete App.S.workoutDraft;
+    const saved = min >= 1 ? App.logWorkout(c.id || null, c.name, min, kcal, WO.tag, WO.wd, { moves }) : store.save();
+    if (!saved) {
+      draft.done = false;
+      App.S.workoutDraft = draft;
+      clearInterval(woTimer);
+      App.showModal(`<h4>训练记录保存失败</h4><div class="mp">本次训练仍在，腾出存储空间后可以重试。</div>
+        <button class="btn" data-action="woFinishEarly">重试保存</button>`);
+      return;
+    }
     App.closeModal();
-    App.render();
+    closeWO();
     const summary = "训练完成 🔥 已记录 " + Math.round(min) + " 分钟" + (c.custom ? "" : " / " + Math.round(kcal) + " kcal");
     App.toast(min >= 1 ? summary : "本次训练未产生记录", true);
   }
 
   function woExitConfirm() {
     if (!WO) return;
-    const did = WO.mode === "strength"
-      ? WO.setsDone.reduce((a, arr) => a + arr.filter(Boolean).length, 0)
-      : Math.floor(WO.elapsed / 60);
-    if (did === 0 && !WO.rest) {
-      App.showModal(`<h4>放弃本次训练？</h4><div class="mp">还没有完成任何内容，进度将不会被记录。</div>
-        <div class="mbtns"><button class="btn ghost" data-action="closeModal">继续训练</button>
-        <button class="btn danger" data-action="woQuit">放弃</button></div>`);
-    } else {
-      App.showModal(`<h4>结束训练？</h4><div class="mp">已完成的部${WO.mode === "strength" ? "分组数" : "分时长"}会记录下来。</div>
-        <div class="mbtns"><button class="btn ghost" data-action="closeModal">继续训练</button>
-        <button class="btn" data-action="woFinishEarly">结束并记录</button>
-        <button class="btn danger" data-action="woQuit">放弃</button></div>`);
-    }
+    const canFinish = WO.mode === "strength" ? WO.setsDone.some(sets => sets.some(Boolean)) : WO.elapsed >= 60;
+    App.showModal(`<h4>退出训练？</h4><div class="mp">可以暂存，回到首页后继续。</div>
+      <div class="mbtns wo-exit-actions">
+        <button class="btn" data-action="woSuspend">暂存并退出</button>
+        <button class="btn ghost" data-action="closeModal">继续训练</button>
+        ${canFinish ? '<button class="btn ghost" data-action="woFinishEarly">结束并记录</button>' : ""}
+        <button class="btn danger" data-action="woQuit">放弃</button>
+      </div>`);
   }
 
   function renderWOMain() {
@@ -633,7 +731,7 @@
     const next = WO.steps[WO.idx + 1];
     el.innerHTML = `
       <div class="wo-top"><span class="wo-title">${V.esc(WO.course.name)} · ${WO.idx + 1}/${WO.steps.length}</span>
-        <button class="wo-exit" data-action="woExit">结束训练</button></div>
+        <button class="wo-exit" data-action="woExit">退出训练</button></div>
       <div class="wo-progress">${WO.steps.map((s, i) => `<i class="${i < WO.idx ? "on" : i === WO.idx ? "cur" : ""}"></i>`).join("")}</div>
       <div class="wo-body wo-timed">
         <section class="wo-active-card ${isRest ? "is-resting" : ""}">
@@ -675,10 +773,13 @@
     const total = course.blocks.reduce((count, move) => count + move.sets, 0);
     const rest = WO.rest;
     const bodyScroll = $("#wo .wo-body")?.scrollTop || 0;
+    const lift = WO.lifts[b];
+    const last = App.lastStrengthMove(workoutMoveKey(block));
+    const lastSet = last?.sets.slice().reverse().find(set => set.weight != null || set.reps != null);
 
     el.innerHTML = `
       <div class="wo-top"><span class="wo-title">${V.esc(course.name)}</span>
-        <button class="wo-exit" data-action="woExit">结束训练</button></div>
+        <button class="wo-exit" data-action="woExit">退出训练</button></div>
       <div class="wo-body wo-strength">
         <div class="wo-summary"><span>本次进度</span><b>${done} / ${total} 组</b></div>
         <progress class="wo-meter" value="${done}" max="${total}" aria-label="训练进度"></progress>
@@ -698,6 +799,12 @@
             <span class="wo-rest-number" id="rest-num" aria-label="剩余休息时间">${fmt(rest.remain)}</span>
             <progress id="rest-meter" class="wo-meter" value="${rest.remain}" max="${rest.sec}" aria-hidden="true"></progress>
           </div>` : (ex ? `<div class="wo-current-help"><span>${V.esc(ex.tips[0])}</span><button class="wo-text-button" data-action="woVideo" data-id="${ex.id}">动作示范</button></div>` : "")}
+          ${lastSet ? `<div class="wo-last-set"><span>上次 ${V.esc(last.date.slice(5))} · ${V.strengthSetText(lastSet)}</span>
+            <button class="wo-text-button" data-action="woUseLast" data-b="${b}">填入上次</button></div>` : ""}
+          ${!rest ? `<div class="wo-lift-fields">
+            <label>重量（kg）<input type="number" min="0" step="any" inputmode="decimal" data-wo-lift="weight" data-b="${b}" value="${V.esc(lift.weight)}" placeholder="选填"></label>
+            <label>实际次数<input type="number" min="1" step="1" inputmode="numeric" data-wo-lift="reps" data-b="${b}" value="${V.esc(lift.reps)}" placeholder="选填"></label>
+          </div>` : ""}
         </section>
 
         <section class="wo-queue">
@@ -716,7 +823,7 @@
               </div>
               <div class="wo-set-grid" aria-label="${moveName}的组数记录">
                 ${marks.map((marked, si) => `<button class="wo-set-chip ${marked ? "is-done" : bi === b && si === s ? "is-next" : ""}"
-                  data-action="woSet" data-b="${bi}" data-s="${si}" aria-label="${moveName}第 ${si + 1} 组" aria-pressed="${marked}">${marked ? "✓" : si + 1}</button>`).join("")}
+                  title="${WO.setDetails[bi][si] ? V.strengthSetText(WO.setDetails[bi][si]) : ""}" data-action="woSet" data-b="${bi}" data-s="${si}" aria-label="${moveName}第 ${si + 1} 组" aria-pressed="${marked}">${marked ? "✓" : si + 1}</button>`).join("")}
               </div>
             </section>`;
           }).join("")}
@@ -1113,7 +1220,8 @@
         if (!Number.isFinite(parsed.getTime()) || A.dayKey(parsed) !== date || date > A.todayKey())
           return A.toast("请选择今天或过去的日期", true);
         const note = $("#manual-note").value.trim().slice(0, 120);
-        A.logWorkout(null, name, min, 0, "自记", (parsed.getDay() + 6) % 7, { date, note, manual: true });
+        if (!A.logWorkout(null, name, min, 0, "自记", (parsed.getDay() + 6) % 7, { date, note, manual: true }))
+          return A.toast("运动记录保存失败，请重试");
         A.closeSheet(); A.render(); A.toast("已记录 " + name + " · " + min + "分钟 ✓", true);
         break;
       }
@@ -1135,14 +1243,36 @@
       case "startSingle":
         startSingleEx(el.dataset.id); break;
       case "woExit": woExitConfirm(); break;
-      case "woQuit": { const el2 = $("#wo"); if (el2) el2.classList.add("hidden"); clearInterval(woTimer); WO = null; A.closeModal(); A.render(); break; }
+      case "woSuspend": suspendWorkout(); break;
+      case "woResume": resumeWorkout(); break;
+      case "woQuit": {
+        const draft = A.S.workoutDraft;
+        delete A.S.workoutDraft;
+        if (!checkpointWorkout()) { A.S.workoutDraft = draft; break; }
+        A.closeModal();
+        closeWO();
+        break;
+      }
+      case "woUseLast": {
+        if (WO?.mode !== "strength" || WO.rest) break;
+        const index = Number(el.dataset.b);
+        const block = WO.course.blocks[index];
+        if (!block) break;
+        const last = A.lastStrengthMove(workoutMoveKey(block));
+        const set = last?.sets.slice().reverse().find(entry => entry.weight != null || entry.reps != null);
+        if (!set) break;
+        WO.lifts[index] = { weight: String(set.weight ?? ""), reps: String(set.reps ?? "") };
+        checkpointWorkout();
+        renderWOMain();
+        break;
+      }
       case "woFinishEarly": finishWO(); break;
       case "woPause":
         if (WO && (WO.mode !== "strength" || WO.rest)) setWorkoutPaused(!WO.paused);
         break;
       case "woNext": advanceStep(); break;
       case "woPrev":
-        if (WO && WO.idx > 0) { WO.idx--; WO.remain = WO.steps[WO.idx].sec; renderWOMain(); } break;
+        if (WO && WO.idx > 0) { WO.idx--; WO.remain = WO.steps[WO.idx].sec; checkpointWorkout(); renderWOMain(); } break;
       case "woCompleteSet":
       case "woSet":
         markStrengthSet(+el.dataset.b, +el.dataset.s, act === "woCompleteSet");
@@ -1151,6 +1281,7 @@
         const block = +el.dataset.b;
         if (WO?.mode === "strength" && WO.setsDone[block]?.includes(false)) {
           WO.strengthBlock = block;
+          checkpointWorkout();
           $("#wo .wo-body").scrollTop = 0;
           renderWOMain();
         }
@@ -1418,7 +1549,7 @@
         });
         const details = V.hasDailyRecord(log) ? `
           <div class="meal-line"><span class="mn">🏃 运动</span><span class="mk">${workouts.length ? workouts.reduce((total, w) => total + w.min, 0) + "分钟" : "未记录"}</span></div>
-          ${workouts.map(w => `<div class="meal-line"><span class="mn">${V.esc(w.name)}${w.note ? `<span class="small workout-note">${V.esc(w.note)}</span>` : ""}</span><span class="mk">${w.min}分钟</span></div>`).join("")}
+          ${workouts.map(w => `<div class="meal-line"><span class="mn">${V.esc(w.name)}${w.note ? `<span class="small workout-note">${V.esc(w.note)}</span>` : ""}${V.workoutMoveDetails(w)}</span><span class="mk">${w.min}分钟</span></div>`).join("")}
           <div class="meal-line"><span class="mn">🍎 饮食</span><span class="mk">${(log.diet || []).length}条 · ${(log.diet || []).reduce((a, b) => a + b.kcal, 0)}kcal</span></div>
           <div class="meal-line"><span class="mn">💧 饮水</span><span class="mk">${(log.water || []).reduce((a, b) => a + b.ml, 0)}ml</span></div>
           ${measures.join("")}
@@ -1702,15 +1833,35 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 v1.0</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 35</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
           · 智能计划：Mifflin-St Jeor代谢公式 + 目标热量法<br>
           · 训练理论：渐进超负荷 / 推拉腿分化 / HIIT间歇<br><br>
           食物营养数据含公开营养资料的常见均值与菜品估算，实际数值随份量和做法变化。</div>
-          <div class="mbtns"><button class="btn" data-action="closeModal">好的</button></div>`);
+          <div class="mbtns"><button class="btn ghost" data-action="layoutCheck">检查底部布局</button><button class="btn" data-action="closeModal">好的</button></div>`);
         break;
+      case "layoutCheck": {
+        const viewport = window.visualViewport;
+        const frame = $("#frame").getBoundingClientRect();
+        const tabbar = $("#tabbar");
+        const tab = tabbar.getBoundingClientRect();
+        const metric = (label, value) => label + " " + Math.round(value) + " px";
+        const lines = [
+          "打开方式 " + (navigator.standalone ? "主屏幕网页 App" : "浏览器"),
+          metric("屏幕高度", window.screen.height),
+          metric("布局视口高度", window.innerHeight),
+          metric("可视视口高度", viewport?.height ?? window.innerHeight),
+          metric("可视视口顶部", viewport?.offsetTop ?? 0),
+          metric("页面容器底端", frame.bottom),
+          metric("导航栏底端", tab.bottom),
+          "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
+        ];
+        A.showModal(`<h4>底部布局 · 版本 35</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+          <button class="btn" data-action="closeModal">关闭</button>`);
+        break;
+      }
       /* 头像 */
       case "avatarOpen": A.showSheet(V.sheetAvatar()); break;
       case "avatarPick": { const f = $("#avatar-file"); if (f) f.click(); break; }      case "avatarReset": {
@@ -1843,6 +1994,11 @@
   });
 
   document.addEventListener("input", e => {
+    const field = e.target.dataset?.woLift;
+    if (WO?.mode === "strength" && (field === "weight" || field === "reps")) {
+      const lift = WO.lifts[Number(e.target.dataset.b)];
+      if (lift) { lift[field] = e.target.value; checkpointWorkout(false); }
+    }
     if (e.target.id === "sheet-grams") updateSheetKcal();
     const item = FitUI.foodDraft?.items.get(e.target.dataset?.foodPortion);
     if (item) {
@@ -1899,6 +2055,17 @@
     }
   });
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && WO) {
+      WO.resumeOnModalClose = false;
+      if (WO.rest || WO.mode === "timer") setWorkoutPaused(true);
+      checkpointWorkout(false);
+    }
+  });
+  window.addEventListener?.("pagehide", () => {
+    if (WO) checkpointWorkout(false);
+  });
+
   /* 初始化 */
   const saved = store.load();
   const today = new Date();
@@ -1924,6 +2091,11 @@
   if (App.S.ui.calY === undefined) { App.S.ui.calY = today.getFullYear(); App.S.ui.calM = today.getMonth(); }
   if (!App.S.fired) App.S.fired = {};
   if (!App.S.trainingOverrides) App.S.trainingOverrides = {};
+  const draft = App.S.workoutDraft;
+  if (draft && (!draft.course || !Array.isArray(draft.steps) ||
+    (draft.mode === "strength" ? !Array.isArray(draft.setDetails) || !Array.isArray(draft.lifts) : draft.mode !== "timer" || !draft.steps[draft.idx]))) {
+    delete App.S.workoutDraft;
+  }
   // A saved spinner has no running timer after a reload; return to a retryable step.
   if (!App.S.obDone && App.S.ui.obStep === 3.5) App.S.ui.obStep = 3;
   App.applyTheme(App.S.settings.theme);
@@ -1961,7 +2133,7 @@
       console.warn("FitDay offline cache unavailable", error);
     });
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!window._swReloaded && App.S.ui.obStep !== 3.5) {
+      if (!window._swReloaded && App.S.ui.obStep !== 3.5 && !WO) {
         window._swReloaded = true;
         window.location.reload();
       }

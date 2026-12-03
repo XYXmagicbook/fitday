@@ -380,6 +380,71 @@ assert.equal(savedCopy[copyDate(0)].diet[1].kcal, 58);
 assert.equal(savedCopy[copyDate(0)].diet[2].estimated, true);
 assert.deepEqual(savedCopy[copyDate(-2)].diet, lastLunch);
 
+const resume = boot(restored.getSaved());
+const resumeApp = resume.ctx.App;
+resumeApp.S.logs = {};
+resumeApp.S.trainingOverrides[0] = {
+  wd:0, type:'strength', custom:true, title:'臀腿训练', focus:'full',
+  exercises:[{ex:'squat',name:'深蹲',sets:2,reps:10,rest:45}]
+};
+resume.click('startPlanDay|0');
+resume.input('#test-weight', '32.5', {woLift:'weight', b:'0'});
+resume.input('#test-reps', '8', {woLift:'reps', b:'0'});
+resume.click('woCompleteSet', {b:'0', s:'0'});
+resume.advanceClock(10000);
+resume.click('woExit');
+resume.click('woSuspend');
+assert.match(resume.element('#app').innerHTML, /待继续的训练/);
+assert.equal(resumeApp.todayLog().workouts, undefined);
+const reloaded = boot(resume.getSaved());
+assert.match(reloaded.element('#app').innerHTML, /继续训练/);
+reloaded.click('startPlanDay|0');
+assert.match(reloaded.element('#modal').innerHTML, /还有一场训练待继续/);
+reloaded.click('woResume');
+assert.match(reloaded.element('#wo').innerHTML, /1 \/ 2 组/);
+assert.match(reloaded.element('#wo').innerHTML, /0:35/);
+reloaded.click('woSkipRest');
+assert.match(reloaded.element('#wo').innerHTML, /value="32\.5"/);
+reloaded.input('#test-weight', '35', {woLift:'weight', b:'0'});
+reloaded.input('#test-reps', '9', {woLift:'reps', b:'0'});
+reloaded.click('woCompleteSet', {b:'0', s:'1'});
+assert.equal(reloaded.getSaved().workoutDraft, undefined);
+const reloadedApp = reloaded.ctx.App;
+const workout = reloadedApp.todayLog().workouts[0];
+assert.equal(workout.moves[0].sets[0].weight, 32.5);
+assert.equal(workout.moves[0].sets[1].reps, 9);
+reloaded.click('calDay', {date:reloadedApp.todayKey()});
+assert.match(reloaded.element('#sheet').innerHTML, /35 kg × 9 次/);
+reloaded.click('startPlanDay|0');
+assert.match(reloaded.element('#wo').innerHTML, /填入上次/);
+reloaded.click('woUseLast', {b:'0'});
+assert.match(reloaded.element('#wo').innerHTML, /value="35"/);
+assert.match(reloaded.element('#wo').innerHTML, /value="9"/);
+reloaded.click('woCompleteSet', {b:'0', s:'0'});
+reloaded.click('woSkipRest');
+reloaded.click('woFinishEarly');
+const dateYesterday = new Date();
+dateYesterday.setDate(dateYesterday.getDate() - 1);
+reloadedApp.S.logs[reloadedApp.dayKey(dateYesterday)] = {
+  workouts:[{name:'上次臀腿', min:10, kcal:0, moves:[{key:'squat', name:'深蹲', sets:[{weight:30, reps:8}]}]}]
+};
+reloadedApp.todayLog().workouts.pop();
+reloadedApp.navigate('weeklyReport');
+assert.match(reloaded.element('#app').innerHTML, /力量训练进度/);
+assert.match(reloaded.element('#app').innerHTML, /比上次多 1 组/);
+reloaded.click('startCourse|w16_recovery');
+for (let second = 0; second < 6; second++) reloaded.advanceClock(1000);
+const timed = boot(reloaded.getSaved());
+assert.equal(timed.getSaved().workoutDraft.elapsed, 5);
+timed.click('woResume');
+timed.click('woExit');
+timed.click('woSuspend');
+assert.equal(timed.getSaved().workoutDraft.elapsed, 5);
+timed.click('woResume');
+timed.click('woQuit');
+assert.equal(timed.getSaved().workoutDraft, undefined);
+assert.equal(timed.ctx.App.todayLog().workouts.length, 1);
+
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
  const scope='https://example.test/fitday/';
@@ -390,13 +455,13 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=34')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=35')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v34');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v35');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history and weekly comparison; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
 const measure = boot(restored.getSaved());
 assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);

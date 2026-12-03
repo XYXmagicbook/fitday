@@ -681,6 +681,24 @@ window.Views = (function () {
     </section>`;
   }
 
+  function strengthSetText(set) {
+    return [
+      set.weight != null ? esc(set.weight) + " kg" : "",
+      set.reps != null ? esc(set.reps) + " 次" : ""
+    ].filter(Boolean).join(" × ");
+  }
+
+  function workoutMoveDetails(workout) {
+    if (!Array.isArray(workout.moves)) return "";
+    return workout.moves.map(move => `<div class="small workout-note">
+      ${esc(move.name)} · ${move.sets.length} 组
+      ${move.sets.map((set, index) => {
+        const text = strengthSetText(set);
+        return text ? `<span>第 ${index + 1} 组 ${text}</span>` : "";
+      }).filter(Boolean).join(" · ")}
+    </div>`).join("");
+  }
+
   function todayTrainingCard(day, weight, workoutMinutes, date) {
     const training = day.type === "strength" || day.type === "cardio";
     const est = dayEst(day, weight);
@@ -727,7 +745,10 @@ window.Views = (function () {
       <div class="avatar" data-action="avatarOpen">${avatarHTML(p)}</div>
       <div class="who"><b>${hello}，${esc(p.name || "FitDayer")}</b>${goalTag(plan.goal)}</div>
     </div>
-    ${todayTrainingCard(dayPlan, p.weight, s.workout, app.todayKey())}
+    ${S.workoutDraft ? `<section class="card workout-resume">
+      <div><h3>待继续的训练</h3><div class="small">${esc(S.workoutDraft.course.name)}</div></div>
+      <button class="btn small" data-action="woResume">继续训练</button>
+    </section>` : todayTrainingCard(dayPlan, p.weight, s.workout, app.todayKey())}
     <div class="today-log-actions" aria-label="快速记录">
       <button data-action="workoutLogOpen"><span>🏃</span>记运动</button>
       <button data-action="nav|diet"><span>🍎</span>记饮食</button>
@@ -1402,11 +1423,30 @@ window.Views = (function () {
   }
 
   /* ================= 每周健康报告 ================= */
+  function weeklyStrength(logs, firstDate, lastDate) {
+    const latest = new Map();
+    const dates = Object.keys(logs).filter(date => date <= lastDate).sort();
+    for (const date of dates) {
+      for (const workout of logs[date]?.workouts || []) {
+        const moves = new Map();
+        for (const move of workout.moves || []) {
+          if (!Array.isArray(move.sets) || !move.sets.length) continue;
+          const sets = moves.get(move.key)?.sets || [];
+          moves.set(move.key, { name: move.name, sets: [...sets, ...move.sets] });
+        }
+        for (const [key, move] of moves) {
+          const previous = latest.get(key);
+          latest.set(key, { ...move, date, delta: previous ? move.sets.length - previous.sets.length : null });
+        }
+      }
+    }
+    return [...latest.values()].filter(move => move.date >= firstDate);
+  }
+
   function weeklyReport() {
     const app = window.App;
     const S = app.S;
     const plan = S.plan;
-    const now = new Date();
     /* 取最近7天数据 */
     const weekLogs = [];
     for (let i = 6; i >= 0; i--) {
@@ -1415,13 +1455,13 @@ window.Views = (function () {
       weekLogs.push({ key: key, log: S.logs[key] || {}, date: d });
     }
     /* 计算 */
-    let trainDays = 0, totalMin = 0, totalKcal = 0;
+    let trainDays = 0, sessions = 0, totalMin = 0, totalKcal = 0;
     let dietDays = 0, dietKcalSum = 0, proteinSum = 0;
     let waterDays = 0, waterOk = 0;
     let photoDays = 0;
     weekLogs.forEach(w => {
       const l = w.log;
-      if ((l.workouts || []).length) { trainDays++; totalMin += l.workouts.reduce((a, b) => a + b.min, 0); totalKcal += l.workouts.reduce((a, b) => a + b.kcal, 0); }
+      if ((l.workouts || []).length) { trainDays++; sessions += l.workouts.length; totalMin += l.workouts.reduce((a, b) => a + b.min, 0); totalKcal += l.workouts.reduce((a, b) => a + b.kcal, 0); }
       if ((l.diet || []).length) { dietDays++; dietKcalSum += l.diet.reduce((a, b) => a + b.kcal, 0); proteinSum += l.diet.reduce((a, b) => a + (b.p || 0), 0); }
       if ((l.water || []).length) { waterDays++; if (l.water.reduce((a, b) => a + b.ml, 0) >= plan.water) waterOk++; }
       if (l.photos) photoDays++;
@@ -1438,26 +1478,20 @@ window.Views = (function () {
       const kc = (w.log.diet || []).reduce((a, b) => a + b.kcal, 0);
       return kc > 0 && kc >= band[0] && kc <= band[1];
     }).length : 0;
-    /* 分析语 */
-    let dietTip = "", trainTip = "", weightTip = "";
-    if (avgKcal === 0) dietTip = "本周还没有记录饮食，去饮食页记录吧！";
-    else if (avgKcal > band[1]) dietTip = "日均摄入偏高(" + avgKcal + ")，超过了目标区间(" + band[0] + "-" + band[1] + ")。晚餐减半试试。";
-    else if (avgKcal < band[0]) dietTip = "日均摄入偏低(" + avgKcal + ")，吃太少会掉代谢。适当加餐优质蛋白。";
-    else dietTip = "饮食控制得很好！日均 " + avgKcal + "kcal 在目标范围内 ✓";
-    if (trainDays === 0) trainTip = "本周还没有训练记录。哪怕散步30分钟也算！";
-    else if (trainDays >= 5) trainTip = "训练频率 " + trainDays + " 天/周，非常自律！注意休息恢复。";
-    else trainTip = "训练 " + trainDays + " 天/周，稳步推进中。";
-    if (wTrend === null) weightTip = "本周还没有称重记录。建议早晨空腹称。";
-    else if (parseFloat(wTrend) <= 0) weightTip = "体重 " + wTrend + "kg ✓ 趋势向好！";
-    else weightTip = "体重 +" + wTrend + "kg。单日波动正常，看周趋势。";
-    /* 三环达标 */
-    const fullDays = weekLogs.filter(w => window.FitEngine.dayStatus(w.log, plan).full).length;
+    const strength = weeklyStrength(S.logs, weekLogs[0].key, weekLogs[6].key);
+    const missing = weekLogs.flatMap(day => day.log.workouts || [])
+      .flatMap(workout => workout.moves || []).flatMap(move => move.sets || [])
+      .filter(set => set.reps == null).length;
+    const dietTip = dietDays ? "统计基于已记录的饮食" : "近 7 天暂无饮食记录";
+    const weightTip = wTrend === null
+      ? weights.length ? "近 7 天记录了 1 次体重" : "近 7 天暂无体重记录"
+      : "首末两次记录相差 " + (Number(wTrend) > 0 ? "+" : "") + wTrend + " kg";
     return `
     <div class="topbar"><button class="back" data-action="back">‹</button><h1>📊 每周健康报告</h1></div>
     <div class="page nofoot">
-      <div class="card"><h3>📅 本周概览</h3>
+      <div class="card"><h3>📅 近 7 天概览</h3>
         <div class="weekly-grid">
-          <div class="wg-item"><b>${fullDays}</b><span>三环全亮</span></div>
+          <div class="wg-item"><b>${sessions}</b><span>运动记录</span></div>
           <div class="wg-item"><b>${trainDays}</b><span>训练天数</span></div>
           <div class="wg-item"><b>${dietDays}</b><span>饮食记录</span></div>
           <div class="wg-item"><b>${waterOk}/${waterDays || 7}</b><span>饮水达标</span></div>
@@ -1467,12 +1501,23 @@ window.Views = (function () {
       </div>
       <div class="card"><h3>🍎 饮食分析</h3>
         <div class="weekly-tip">${dietTip}</div>
-        <div class="weekly-detail">日均热量：<b>${avgKcal}</b>kcal（目标 ${band[0]}-${band[1]}）<br>日均蛋白质：<b>${avgProtein}</b>g（目标 ${plan.protein}g）<br>区间合规：<b>${inBand}/${dietDays || 0}</b> 天</div>
+        <div class="weekly-detail">日均热量：<b>${dietDays ? avgKcal : "—"}</b> kcal（目标 ${band[0]}-${band[1]}）<br>日均蛋白质：<b>${dietDays ? avgProtein : "—"}</b> g（目标 ${plan.protein}g）<br>区间合规：<b>${inBand}/${dietDays || 0}</b> 天</div>
       </div>
-      <div class="card"><h3>🏃 运动分析</h3>
-        <div class="weekly-tip">${trainTip}</div>
-        <div class="weekly-detail">总运动：<b>${totalMin}</b>分钟 · 燃烧约 <b>${totalKcal}</b>kcal</div>
+      <div class="card"><h3>🏃 运动记录</h3>
+        ${sessions ? weekLogs.flatMap(day => (day.log.workouts || []).map(workout => `<div class="meal-line">
+          <span class="mn">${esc(workout.name)} <span class="small">${esc(day.key.slice(5))}</span></span>
+          <span class="mk">${esc(workout.min)} 分钟</span></div>`)).join("") : '<div class="small">近 7 天暂无运动记录</div>'}
+        ${sessions ? `<div class="weekly-detail">共 ${totalMin} 分钟${totalKcal ? " · 估算消耗 " + totalKcal + " kcal" : ""}</div>` : ""}
       </div>
+      ${strength.length ? `<div class="card"><h3>💪 力量训练进度</h3>
+        ${strength.map(move => {
+          const set = move.sets.slice().reverse().find(item => item.weight != null || item.reps != null);
+          const summary = [move.sets.length + " 组", set && strengthSetText(set),
+            move.delta > 0 ? "比上次多 " + move.delta + " 组" : ""].filter(Boolean).join(" · ");
+          return `<div class="meal-line"><span class="mn">${esc(move.name)}</span><span class="mk">${summary}</span></div>`;
+        }).join("")}
+        ${missing ? `<div class="small">本周有 ${missing} 组未填实际次数</div>` : ""}
+      </div>` : ""}
       <div class="card"><h3>⚖ 体重趋势</h3>
         <div class="weekly-tip">${weightTip}</div>
         ${weights.length >= 2 ? `<div class="chart-wrap">${sparkline(weights, 340, 100)}</div>` : `<div class="small">记录2次以上显示曲线</div>`}
@@ -1856,7 +1901,7 @@ window.Views = (function () {
     esc, logo, exIcon, stars, lvName, ring, cupSVG, sparkline, goalTag,
     muscleSVG, vidLinks, dayEst, MASCOTS, THEMES, mascotSVG, themeOf, sloganOf,
     avatarHTML, sheetAvatar, sheetFont, videoBlock, sheetTheme, sheetCycle,
-    hasDailyRecord, album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
+    strengthSetText, workoutMoveDetails, hasDailyRecord, album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
     onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
     course, exercise, diet, foodResultsHTML, foodDraftHTML, foodTargetHTML, foodRow, water, calendar, dayTag,

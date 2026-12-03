@@ -292,6 +292,13 @@ body {
 }
 #app { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 #app::-webkit-scrollbar { display: none; }
+/* iPhone Home Screen: let the root fill the WebKit layout viewport directly. */
+@media (max-width: 499px) {
+  html[data-ios-standalone] { overflow: hidden; }
+  html[data-ios-standalone] body { position: fixed; inset: 0; width: 100%; height: auto; }
+  html[data-ios-standalone] #frame { height: auto; align-self: stretch; }
+}
+
 .hidden { display: none !important; }
 
 /* ---------- 顶栏 ---------- */
@@ -461,6 +468,10 @@ button.library-exercise {
 }
 .today-focus h2 { margin: 4px 0; font-size: 23px; overflow-wrap: anywhere; }
 .today-focus p { margin: 5px 0 13px; }
+.workout-resume { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.workout-resume > div { min-width: 0; overflow-wrap: anywhere; }
+.workout-resume h3 { margin-bottom: 4px; }
+.workout-resume .btn { flex: none; min-height: 44px; }
 .today-done { display: inline-block; margin-left: 6px; color: var(--green); font-weight: 700; }
 .today-focus-actions, .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .today-focus-actions .btn, .editor-actions .btn { flex: 1 1 auto; width: auto; min-height: 44px; }
@@ -824,6 +835,14 @@ button.library-exercise {
 .modal .mp { font-size: 13px; color: var(--sub); line-height: 1.6; margin-bottom: 16px; }
 .modal .mbtns { display: flex; gap: 10px; }
 .modal .mbtns .btn { flex: 1; padding: 12px; font-size: 14px; }
+.modal .wo-exit-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wo-lift-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.wo-lift-fields label { color: #dce0ed; font-size: 13px; }
+.wo-lift-fields input { margin-top: 5px; background: #242839; color: #f5f7fc; border-color: #353a4e; }
+.wo-lift-fields input::placeholder { color: #a9aec2; }
+.wo-last-set { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #dce0ed; margin-top: 10px; font-size: 13px; }
+.layout-metrics { white-space: pre-wrap; font-family: inherit; }
+
 
 #toast {
   position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
