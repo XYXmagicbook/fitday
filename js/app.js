@@ -65,6 +65,21 @@
       }
       return out;
     },
+    previousMeals(before = this.todayKey()) {
+      const meals = ["早餐", "午餐", "晚餐", "加餐"];
+      const result = new Map();
+      const dates = Object.keys(this.S.logs).filter(date => date < before).sort().reverse();
+      for (const date of dates) {
+        const entries = this.S.logs[date]?.diet || [];
+        for (const meal of meals) {
+          if (result.has(meal)) continue;
+          const items = entries.filter(entry => entry.meal === meal && foodGrams(entry.g));
+          if (items.length) result.set(meal, { date, items });
+        }
+        if (result.size === meals.length) break;
+      }
+      return result;
+    },
     streakObj() {
       const days = window.FitEngine.computeStreak(this.S.logs, this.S.plan);
       const keys = Object.keys(this.S.logs).sort().reverse();
@@ -1214,7 +1229,29 @@
       case "foodBatchCancel":
         FitUI.foodDraft = null;
         FitUI.refreshFoodDraft();
+        A.closeSheet();
         break;
+      case "foodBatchContinue":
+        A.closeSheet();
+        $("#food-library")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
+      case "foodReuseMeal": {
+        if (FitUI.foodDraft?.items.size) {
+          A.toast("请先保存或退出正在编辑的这餐");
+          $("#food-library")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          break;
+        }
+        const meal = el.dataset.meal;
+        const previous = A.previousMeals().get(meal);
+        if (!previous) return A.toast("还没有可复用的" + meal);
+        const items = new Map(previous.items.map((entry, index) => [
+          "copy:" + index, { food: dietEntryFood(entry), grams: foodGrams(entry.g) }
+        ]));
+        FitUI.foodDraft = { meal, items, sourceDate: previous.date, sourceMeal: meal };
+        FitUI.refreshFoodDraft();
+        openFoodBatch();
+        break;
+      }
       case "foodPick": {
         const food = window.findFood(el.dataset.id);
         if (!food) break;
@@ -1253,17 +1290,7 @@
         const idx = Number(el.dataset.idx);
         const entry = log?.diet?.[idx];
         if (!entry) break;
-        const basis = entry.nutritionBase || {
-          basisGrams: Number(entry.g) || 100,
-          kcal: Number(entry.kcal) || 0, p: Number(entry.p) || 0,
-          f: Number(entry.f) || 0, c: Number(entry.c) || 0
-        };
-        const food = {
-          ...basis, id: entry.foodId, name: entry.name, icon: entry.icon,
-          note: entry.estimated ? "估算" : "",
-          portion: { name: "原记录", g: entry.g || 100 }
-        };
-        openFoodSheet(food, { log, idx, entry });
+        openFoodSheet(dietEntryFood(entry), { log, idx, entry });
         break;
       }
       case "setGrams": {
@@ -1703,6 +1730,19 @@
   function foodGrams(value) {
     const grams = Math.round(Number(value));
     return Number.isSafeInteger(grams) && grams > 0 ? grams : 0;
+  }
+
+  function dietEntryFood(entry) {
+    const basis = entry.nutritionBase || {
+      basisGrams: foodGrams(entry.g) || 100,
+      kcal: Number(entry.kcal) || 0, p: Number(entry.p) || 0,
+      f: Number(entry.f) || 0, c: Number(entry.c) || 0
+    };
+    return {
+      ...basis, id: entry.foodId, name: entry.name, icon: entry.icon,
+      note: entry.estimated ? "估算" : "",
+      portion: { name: "原记录", g: foodGrams(entry.g) || 100 }
+    };
   }
 
   function openFoodSheet(food, edit) {

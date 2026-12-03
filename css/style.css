@@ -720,6 +720,9 @@ button.library-exercise {
 .food-draft-row { display: grid; grid-template-columns: minmax(0, 1fr) 75px auto auto; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .food-draft-row input { padding: 8px; }
 .food-preview { margin: 8px 2px; }
+.meal-reuse { margin: 4px 0 8px; }
+.food-preview ~ .meal-reuse { margin-top: 10px; }
+.meal-reuse-source { margin: 0 0 8px; }
 .empty-tip { text-align: center; color: var(--sub); font-size: 13px; padding: 26px 0 10px; }
 
 /* ---------- 饮水 ---------- */

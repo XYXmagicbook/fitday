@@ -1113,6 +1113,7 @@ window.Views = (function () {
     const S = window.App.S, plan = S.plan;
     const { foodFilter, foodDraft } = window.FitUI;
     const date = window.App.todayKey();
+    const previousMeals = window.App.previousMeals(date);
     const log = window.App.todayLog();
     const s = window.FitEngine.todaySummary(log, plan);
     const band = window.FitEngine.kcalBand(plan);
@@ -1170,6 +1171,7 @@ window.Views = (function () {
           <div class="mh"><b>${m.icon} ${m.key}</b>
             <span class="small" style="margin-right:8px">${kc}${target ? "/" + target.kcal : ""} kcal</span>
             <button class="add" data-action="focusSearch" data-meal="${m.key}">＋记录</button></div>
+          ${previousMeals.has(m.key) ? `<button class="btn small ghost meal-reuse" data-action="foodReuseMeal" data-meal="${m.key}">复用上次${m.key} · ${esc(previousMeals.get(m.key).date.slice(5))}</button>` : ""}
           ${items.length ? items.map(it => foodRow(it, log.diet.indexOf(it), date)).join("") : `<div class="small" style="padding:4px 0">还没有记录 · 建议摄入 ${target ? target.kcal : ""} kcal</div>`}
         </div>`;
       }).join("")}
@@ -1761,16 +1763,18 @@ window.Views = (function () {
   }
   function sheetFoodBatch(draft) {
     return `<div class="grab"></div>
-    <div class="food-review-head"><h3>核对这餐的份量</h3><button class="btn small ghost" data-action="closeSheet">返回选食物</button></div>
-    ${[...draft.items.values()].map(({ food, grams }) => `<div class="food-draft-row">
-      <label for="portion-${esc(food.id)}"><b>${esc(food.name)}</b>${/估算/.test(food.note || "") ? '<span class="small"> · 估算</span>' : ""}</label>
-      <input type="number" id="portion-${esc(food.id)}" data-food-portion="${esc(food.id)}" value="${esc(grams)}" min="1" step="1" inputmode="numeric" aria-label="${esc(food.name)}份量（克）">
+    <div class="food-review-head"><h3>核对这餐的份量</h3><button class="btn small ghost" data-action="foodBatchContinue">返回选食物</button></div>
+    ${draft.sourceDate ? `<p class="small meal-reuse-source">来自 ${esc(draft.sourceDate)} 的${esc(draft.sourceMeal)}，保存后记到今天。</p>` : ""}
+    ${[...draft.items].map(([key, { food, grams }]) => `<div class="food-draft-row">
+      <label for="portion-${esc(key)}"><b>${esc(food.name)}</b>${/估算/.test(food.note || "") ? '<span class="small"> · 估算</span>' : ""}</label>
+      <input type="number" id="portion-${esc(key)}" data-food-portion="${esc(key)}" value="${esc(grams)}" min="1" step="1" inputmode="numeric" aria-label="${esc(food.name)}份量（克）">
       <span class="small" aria-hidden="true">g</span>
-      <button class="f-del" aria-label="移除${esc(food.name)}" data-action="foodBatchRemove" data-id="${esc(food.id)}">✕</button>
+      <button class="f-del" aria-label="移除${esc(food.name)}" data-action="foodBatchRemove" data-id="${esc(key)}">✕</button>
     </div>`).join("")}
     ${mealPicker(draft.meal)}
     <div class="sub food-preview" id="batch-kcal" aria-live="polite"></div>
-    <button class="btn" data-action="foodBatchSave">保存这餐（${draft.items.size} 样）</button>`;
+    <button class="btn" data-action="foodBatchSave">保存这餐（${draft.items.size} 样）</button>
+    ${draft.sourceDate ? '<button class="btn small ghost meal-reuse" data-action="foodBatchCancel">取消复用</button>' : ""}`;
   }
   function sheetCustomFood() {
     return `
