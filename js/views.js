@@ -699,7 +699,7 @@ window.Views = (function () {
     </span>`).join("");
   }
 
-  function todayTrainingCard(day, weight, workoutMinutes, date) {
+  function todayTrainingCard(day, weight, workoutMinutes, date, previous) {
     const training = day.type === "strength" || day.type === "cardio";
     const est = dayEst(day, weight);
     const course = day.type === "cardio" ? window.findCourse(day.courseId) : null;
@@ -712,10 +712,16 @@ window.Views = (function () {
       <h2>${training ? esc(day.title) : "今天休息"}</h2>
       <p class="small">${training ? esc(detail) : day.type === "active" ? "可选恢复活动：散步或拉伸" : "今天没有安排训练"}
         ${workoutMinutes ? `<span class="today-done">已记 ${Math.round(workoutMinutes)} 分钟</span>` : ""}</p>
+      ${previous ? `<button class="home-previous-workout" data-action="calDay" data-date="${esc(previous.date)}">
+        <span>最近一次 · ${esc(previous.date.slice(5))} · ${esc(previous.workout.name)} · ${esc(previous.workout.min)} 分钟</span><span aria-hidden="true">›</span>
+      </button>` : ""}
       <div class="today-focus-actions">
-        ${workoutMinutes > 0 ? `<button class="btn" data-action="calDay" data-date="${date}">查看今日记录</button>` : ""}
-        ${training ? `<button class="btn${workoutMinutes > 0 ? " ghost" : ""}" data-action="${action}">${workoutMinutes > 0 ? "打开计划训练" : "开始训练"}</button>` : ""}
-        <button class="btn ghost" data-action="customPlanOpen|${day.wd}">${day.custom ? "编辑我的安排" : "自定义训练"}</button>
+        ${workoutMinutes > 0 ? `<button class="btn" data-action="calDay" data-date="${date}">查看今日记录</button>`
+          : training ? `<button class="btn" data-action="${action}">开始训练</button>` : ""}
+      </div>
+      <div class="home-plan-links">
+        ${training && workoutMinutes > 0 ? `<button class="home-custom-plan" data-action="${action}">打开计划训练</button>` : ""}
+        <button class="home-custom-plan" data-action="customPlanOpen|${day.wd}">${day.custom ? "编辑我的安排" : "自定义训练"}</button>
       </div>
     </section>`;
   }
@@ -727,16 +733,16 @@ window.Views = (function () {
     const wd = app.weekdayIdx();
     const dayPlan = plan.week[wd];
     const cyc = window.FitEngine.cycleInfo ? window.FitEngine.cycleInfo(S) : null;
-    const st = window.FitEngine.tasksFor(today, plan, wd, cyc);
-    const s = st.summary;
+    const s = window.FitEngine.todaySummary(today, plan);
     const hour = new Date().getHours();
     const hello = hour < 6 ? "夜深了" : hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
     const theme = themeOf();
     const est = dayEst(dayPlan, p.weight);
     const minTarget = est ? est.min : (dayPlan.type === "cardio" ? 20 : 15);
     const kcalPct = s.diet / plan.intake;
-    const band = st.band;
-    const inBand = s.diet >= band[0] && s.diet <= band[1];
+    const date = app.todayKey();
+    const previous = app.previousWorkout(date);
+    const mealLabel = window.FitEngine.dietRecordLabel(today);
     const streak = app.streakObj();
 
     return `
@@ -748,48 +754,39 @@ window.Views = (function () {
     ${S.workoutDraft ? `<section class="card workout-resume">
       <div><h3>待继续的训练</h3><div class="small">${esc(S.workoutDraft.course.name)}</div></div>
       <button class="btn small" data-action="woResume">继续训练</button>
-    </section>` : todayTrainingCard(dayPlan, p.weight, s.workout, app.todayKey())}
+    </section>` : todayTrainingCard(dayPlan, p.weight, s.workout, date, previous)}
     <div class="today-log-actions" aria-label="快速记录">
-      <button data-action="workoutLogOpen"><span>🏃</span>记运动</button>
+      <button data-action="workoutQuickOpen"><span>🏃</span>记运动</button>
       <button data-action="nav|diet"><span>🍎</span>记饮食</button>
       <button data-action="nav|water"><span>💧</span>记饮水</button>
     </div>
     ${recentRecords(app)}
-    <div class="mascot-card">
-      <div class="mascot">${mascotSVG(theme.id, "home")}</div>
-      <div class="mascot-bubble">
-        <div class="mb-name">${theme.mascotName} · 今日份打气</div>
-        <div class="mb-text">${sloganOf()}</div>
-        <div class="mb-sub">${MOTTOS[new Date().getDate() % MOTTOS.length]}</div>
-      </div>
-    </div>
     ${cycleBannerHTML(S, cyc)}
-
-    <div class="card rings-card">
-      ${ring(s.workout / minTarget, "var(--orange)", "运动", Math.round(s.workout) + "分", "🏃")}
-      ${ring(s.water / plan.water, "var(--blue)", "饮水", Math.round(s.water / plan.water * 100) + "%", "💧")}
-      ${ring(kcalPct, inBand ? "var(--green)" : "#F28A2E", "饮食", s.diet > 0 ? Math.round(kcalPct * 100) + "%" : "未记", "🍎")}
-    </div>
-
+    <details class="home-extra">
+      <summary>查看饮食、饮水和教练反馈</summary>
+      <div class="card rings-card">
+        ${ring(s.workout / minTarget, "var(--orange)", "运动", Math.round(s.workout) + "分", "🏃")}
+        ${ring(s.water / plan.water, "var(--blue)", "饮水", s.water + "ml", "💧")}
+        ${ring(kcalPct, "var(--orange)", "饮食", today.diet?.length ? mealLabel : "未记", "🍎")}
+      </div>
+      <div class="mascot-card">
+        <div class="mascot">${mascotSVG(theme.id, "home")}</div>
+        <div class="mascot-bubble">
+          <div class="mb-name">${theme.mascotName} · 今日份打气</div>
+          <div class="mb-text">${sloganOf()}</div>
+          <div class="mb-sub">${MOTTOS[new Date().getDate() % MOTTOS.length]}</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>🤖 AI教练说</h3>
+        ${window.FitEngine.coachDaily(today, plan, S.profile, streak, cyc).map(t => `
+          <div class="coach-tip" style="margin-bottom:8px"><span class="ci">${t.icon}</span><span class="ct">${esc(t.text)}</span></div>`).join("")}
+        <button class="btn small ghost" data-action="nav|coach">和教练聊聊 ›</button>
+      </div>
+    </details>
     <div class="slim-entry">
       <button data-action="openPhoto"><span class="si">📸</span>身材记录<br><span class="ss">拍一张见证变化</span></button>
       <button data-action="nav|report"><span class="si">📏</span>体型追踪<br><span class="ss">体重·围度曲线</span></button>
-    </div>
-
-    <div class="card tasks">
-      <h3>✅ 今日任务 <button class="more" data-action="nav|plan">查看计划 ›</button></h3>
-      ${st.tasks.map(t => `
-        <div class="task ${t.done ? "done" : ""}">
-          <div class="tick">${t.done ? "✓" : ""}</div>
-          <div class="t-lab">${t.icon} ${esc(t.label)}<div class="t-det">${esc(t.detail)}</div></div>
-        </div>`).join("")}
-    </div>
-
-    <div class="card">
-      <h3>🤖 AI教练说</h3>
-      ${window.FitEngine.coachDaily(today, plan, S.profile, streak, cyc).map(t => `
-        <div class="coach-tip" style="margin-bottom:8px"><span class="ci">${t.icon}</span><span class="ct">${esc(t.text)}</span></div>`).join("")}
-      <button class="btn small ghost" data-action="nav|coach">和教练聊聊 ›</button>
     </div>
 
     <div class="notice">热量与消耗基于《中国食物成分表》均值与MET代谢当量估算，仅供参考</div>
@@ -920,6 +917,15 @@ window.Views = (function () {
         ${day.type !== "rest" || !day.custom ? `<button class="btn ghost" data-action="customPlanRest" data-wd="${wd}">设为固定休息</button>` : ""}
         ${day.custom ? `<button class="btn ghost" data-action="customPlanReset" data-wd="${wd}">恢复系统安排</button>` : ""}
       </div>`;
+  }
+
+  function sheetQuickWorkout(day, date) {
+    return `<div class="grab"></div>
+      <div class="editor-heading"><h3>记录今天的训练</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭">×</button></div>
+      <p class="quick-workout-title">${esc(day.title)}</p>
+      <div class="quick-workout-options">${[15, 25, 40, 60].map(min => `
+        <button class="btn ghost" data-action="workoutQuickSave" data-title="${esc(day.title)}" data-date="${esc(date)}" data-min="${min}">记 ${min} 分钟</button>`).join("")}</div>
+      <button class="home-custom-plan" data-action="workoutLogOpen">其他运动、时长或日期 ›</button>`;
   }
 
   function sheetManualWorkout() {
@@ -1138,7 +1144,7 @@ window.Views = (function () {
     const log = window.App.todayLog();
     const s = window.FitEngine.todaySummary(log, plan);
     const band = window.FitEngine.kcalBand(plan);
-    const remain = plan.intake - s.diet;
+    const mealLabel = window.FitEngine.dietRecordLabel(log);
     const waterTotal = (log.water || []).reduce((a, b) => a + b.ml, 0);
     const waterPct = Math.min(100, Math.round(waterTotal / plan.water * 100));
     const meals = [
@@ -1149,10 +1155,10 @@ window.Views = (function () {
     <div class="page">
       <div class="card">
         <div class="diet-head">
-          <div class="diet-remain"><b class="${remain < 0 ? "over" : s.diet > 0 ? "ok" : ""}">${remain >= 0 ? "🔥 还可吃" : "😱 已超出"}</b>
-            <div class="bignum ${remain < 0 ? "over" : ""}">${Math.abs(remain)} <span style="font-size:12px;color:var(--sub)">kcal</span></div>
-            <div class="small">目标 ${band[0]}-${band[1]} · 已记录 ${s.diet}</div></div>
-          <div class="diet-ring">${ring(s.diet / plan.intake, remain < 0 ? "var(--danger)" : "var(--green)", "今日", Math.round(s.diet / plan.intake * 100) + "%", "🍎")}</div>
+          <div class="diet-remain"><b>${mealLabel}</b>
+            <div class="bignum">${log.diet?.length ? s.diet : "—"} <span style="font-size:12px;color:var(--sub)">kcal</span></div>
+            <div class="small">记录热量 · 每日计划参考 ${band[0]}–${band[1]} kcal</div></div>
+          <div class="diet-ring">${ring(s.diet / plan.intake, "var(--orange)", "占计划", log.diet?.length ? Math.round(s.diet / plan.intake * 100) + "%" : "未记", "🍎")}</div>
         </div>
         <div class="macro-bars">
           ${mbar("蛋白质", s.p, plan.protein, "linear-gradient(90deg,#FF9A5A,#FF7A3D)")}
@@ -1907,7 +1913,7 @@ window.Views = (function () {
     avatarHTML, sheetAvatar, sheetFont, videoBlock, sheetTheme, sheetCycle,
     strengthSetText, workoutMoveDetails, hasDailyRecord, album, sheetPhotoTake, sheetCompare, sheetCompareResult, sheetMeasure, sheetInstall, METRICS, measureHistory,
     achievements, weeklyReport, func_training_videos,
-    onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, fitness, courseListHTML, exListHTML,
+    onboard, home, planView, sheetPlanDay, sheetCustomPlan, customExerciseRow, sheetManualWorkout, sheetQuickWorkout, fitness, courseListHTML, exListHTML,
     course, exercise, diet, foodResultsHTML, foodDraftHTML, foodTargetHTML, foodRow, water, calendar, dayTag,
     report, coach, me, sheetFood, sheetFoodBatch, sheetCustomFood, sheetProfile, sheetRemind, sheetData
   };

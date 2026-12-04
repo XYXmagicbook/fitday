@@ -532,6 +532,59 @@ upper.click('woFinishEarly');
 assert.equal(upperApp.todayLog().workouts[0].moves[0].key, 'band_row');
 assert.equal(upperApp.dayPlan(0).exercises[0].ex, 'seated_cable_row');
 
+const light = boot(restored.getSaved());
+const lightApp = light.ctx.App;
+const lightEngine = light.ctx.FitEngine;
+const lightDate = lightApp.todayKey();
+const lightYesterday = new Date();
+lightYesterday.setDate(lightYesterday.getDate() - 1);
+lightApp.S.logs = {
+  [lightApp.dayKey(lightYesterday)]: {workouts:[{name:'上次训练', min:23}]},
+  [lightDate]: {diet:[{meal:'午餐',kcal:0,p:0}, {meal:'午餐',kcal:250,p:12}]}
+};
+lightApp.S.cycles.enabled = false;
+lightApp.weekdayIdx = () => 0;
+lightApp.S.trainingOverrides[0] = {
+  wd:0, type:'strength', custom:true, title:'臀腿训练', focus:'full',
+  exercises:[{ex:'squat',name:'深蹲',sets:2,reps:10,rest:45}]
+};
+lightApp.render();
+let lightHome = light.element('#app').innerHTML;
+assert.match(lightHome, /最近一次.*上次训练/);
+assert.match(lightHome, /data-action="workoutQuickOpen"/);
+assert.match(lightHome, /<details class="home-extra">/);
+assert.doesNotMatch(lightHome, /今日任务|吃得太少/);
+assert.match(lightHome, /已记 1 餐/);
+light.click('workoutQuickOpen');
+assert.match(light.element('#sheet').innerHTML, /臀腿训练/);
+assert.match(light.element('#sheet').innerHTML, /记 40 分钟/);
+light.click('workoutQuickSave', {min:'40',date:'2000-01-01',title:'臀腿训练'});
+assert.equal(lightApp.todayLog().workouts, undefined);
+light.click('workoutQuickOpen');
+light.click('workoutQuickSave', {min:'40',date:lightDate,title:'臀腿训练'});
+light.click('workoutQuickSave', {min:'40',date:lightDate,title:'臀腿训练'});
+assert.equal(lightApp.todayLog().workouts.length, 1);
+assert.equal(lightApp.todayLog().workouts[0].min, 40);
+assert.match(light.element('#app').innerHTML, /查看今日记录/);
+light.click('customPlanRest', {wd:'0'});
+assert.match(light.element('#app').innerHTML, /今天休息/);
+assert.match(light.element('#app').innerHTML, /最近一次.*上次训练/);
+light.click('workoutQuickOpen');
+assert.match(light.element('#sheet').innerHTML, /记录已完成的运动/);
+const lowLog = {diet:[{meal:'晚餐',kcal:0,p:0}]};
+const highLog = {diet:[{meal:'午餐',kcal:6000,p:20}]};
+for (const log of [lowLog,highLog]) {
+  const ctx = {log,plan:lightApp.S.plan,profile:lightApp.S.profile,streak:null,cyc:null};
+  const daily = lightEngine.coachDaily(log,ctx.plan,ctx.profile).map(tip => tip.text).join(' ');
+  const answer = lightEngine.coachAnswer('今天吃了多少热量',ctx);
+  assert.match(daily, /已记 1 餐/);
+  assert.match(answer, /已记 1 餐/);
+  assert.doesNotMatch(daily + answer, /太少|只吃|超目标|别加餐|还差|还剩/);
+}
+lightApp.navigate('diet');
+assert.match(light.element('#app').innerHTML, /记录热量 · 每日计划参考/);
+assert.doesNotMatch(light.element('#app').innerHTML, /还可吃|已超出/);
+
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
  const scope='https://example.test/fitday/';
@@ -542,13 +595,13 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=38')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=39')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v38');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v39');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and lower-body, upper-body and core substitution; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and lower-body, upper-body and core substitution, quick workout and partial meal feedback; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
 const measure = boot(restored.getSaved());
 assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);

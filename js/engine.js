@@ -598,6 +598,19 @@ window.FitEngine = (function () {
     return { water, diet, p: Math.round(p), f: Math.round(f), c: Math.round(c), workout, workoutKcal };
   }
 
+  function dietRecordLabel(log) {
+    const entries = log.diet || [];
+    if (!entries.length) return "今天还没记录饮食";
+    const meals = new Set(entries.map(entry => entry.meal).filter(Boolean));
+    return meals.size ? "已记 " + meals.size + " 餐" : "已记 " + entries.length + " 项食物";
+  }
+
+  function dietRecordText(log, summary) {
+    const label = dietRecordLabel(log);
+    if (!log.diet?.length) return label;
+    return label + " · 记录热量 " + summary.diet + " kcal · 蛋白质 " + summary.p + " g";
+  }
+
   function tasksFor(log, plan, todayWd, cyc) {
     const s = todaySummary(log, plan);
     const dayPlan = plan.week[todayWd] || plan.week[1];
@@ -659,7 +672,7 @@ window.FitEngine = (function () {
   function coachDaily(log, plan, profile, streak, cyc) {
     const s = todaySummary(log, plan);
     const tips = [];
-    const hour = new Date().getHours();
+    if (log.diet?.length) tips.push({ icon: "🍎", text: dietRecordText(log, s) });
     if (cyc && cyc.isPeriod) {
       const day = cyc.periodDay;
       tips.push({ icon: "🌸", text: "生理期第" + day + "天，身体正在排毒修复。" + (day <= 2 ? "量多的前两天安心休息或散步就好，" : "状态回升可以练上肢/拉伸，") + PHASE_ADVICE.menstrual.diet });
@@ -667,19 +680,6 @@ window.FitEngine = (function () {
       tips.push({ icon: "🌙", text: "黄体后期，可能会水肿、想吃甜食——这是正常的PMS。训练强度降一档，想吃甜的用水果/黑巧替代，" + PHASE_ADVICE.luteal.diet });
     } else if (cyc && cyc.phase === "follicular" && cyc.dayOfCycle >= 6) {
       tips.push({ icon: "🌱", text: "卵泡期是增肌黄金窗口！这周训练可以大胆加重量（上肢+2.5kg/下肢+5kg），身体恢复和合成能力都在线。" });
-    }
-    if (s.p > 0 && s.p < plan.protein * 0.8) {
-      const need = Math.round(plan.protein - s.p);
-      tips.push({ icon: "🍗", text: "今天蛋白质还差约" + need + "g，可以加：鸡蛋1个(7g)、牛奶250ml(8g)、鸡胸肉100g(31g)或蛋白粉1勺(24g)。" });
-    }
-    if (hour >= 15 && s.water < plan.water * 0.5) {
-      tips.push({ icon: "💧", text: "已经" + hour + "点啦，水只喝了" + s.water + "ml（目标" + plan.water + "ml）。现在来一大杯250ml，追上进度。" + (cyc && cyc.isPeriod ? "生理期建议喝温水哦～" : "") });
-    }
-    const band = kcalBand(plan);
-    if (s.diet > band[1]) {
-      tips.push({ icon: "⚠️", text: "热量已超目标约" + (s.diet - band[1]) + "kcal。今晚就到这吧，想吃东西先喝水+吃点黄瓜/圣女果。" });
-    } else if (s.diet > 0 && s.diet < plan.bmr * 0.8 && hour >= 18) {
-      tips.push({ icon: "⚠️", text: "今天吃得太少了(" + s.diet + "kcal)。吃太少会掉肌肉、降代谢，减脂反而更难，晚餐好好吃。" });
     }
     if (streak && streak.trainStreak >= 4 && !(cyc && cyc.isPeriod)) {
       tips.push({ icon: "🛌", text: "已连续训练" + streak.trainStreak + "天，安排一次拉伸恢复日吧——肌肉在休息时生长。" });
@@ -715,15 +715,9 @@ window.FitEngine = (function () {
       return ans;
     }
     if (has("吃", "餐", "饭", "食物", "热量", "饿")) {
-      const remain = plan.intake - s.diet;
-      if (!s.diet) {
-        return "今天还没记录饮食。按计划你今天要吃约 " + plan.intake + "kcal：\n· 早餐" + plan.meals[0].kcal + "kcal(如：燕麦40g+鸡蛋1个+牛奶250ml)\n· 午餐" + plan.meals[1].kcal + "kcal(如：米饭1碗+鸡胸肉150g+西兰花)\n· 晚餐" + plan.meals[3].kcal + "kcal(如：红薯+虾仁炒蛋)\n去「饮食」页搜索记录哦。";
-      }
-      let ans = "今天已吃 " + s.diet + "kcal，还剩 " + Math.max(0, remain) + "kcal 额度。";
-      if (s.p < plan.protein) ans += "\n蛋白质 " + s.p + "/" + plan.protein + "g，还差 " + (plan.protein - s.p) + "g —— 推荐加一份鸡胸肉100g(31g蛋白)或2个鸡蛋+1杯牛奶(22g蛋白)。";
-      if (remain < 0) ans += "\n今天超了 " + (-remain) + "kcal，晚上就别加餐了，多喝水早睡觉。";
-      else ans += "\n剩余额度安排：主食(米饭/红薯) + 蛋白(肉/蛋/奶) + 大量蔬菜。";
-      return ans;
+      const reference = dietRecordText(log, s) + "。\n每日计划参考 " + plan.intake + " kcal、蛋白质 " + plan.protein + " g。";
+      if (!has("吃什么", "怎么吃", "搭配", "食谱")) return reference;
+      return reference + "\n搭配示例：早餐燕麦、鸡蛋和牛奶；午餐米饭、鸡胸肉和西兰花；晚餐红薯和虾仁炒蛋。";
     }
     if (has("练", "训练", "运动", "分化", "课程")) {
       const wd = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
@@ -800,7 +794,7 @@ window.FitEngine = (function () {
     GOALS, EQUIPS, FOCUS_META, TIME_PREFS, PHASE_META, PHASE_ADVICE,
     calcBMR, calcTDEE, bmi, buildPlan, splitFor, dayPrescriptions, PROGRESS_RULE,
     dayTrainTime, dayPrefName, cycleInfo, cycleMonthMarks, estCycleLen, dKey, addDays,
-    kcalBand, todaySummary, tasksFor, dayStatus, computeStreak, fullRunAt,
+    kcalBand, todaySummary, dietRecordLabel, tasksFor, dayStatus, computeStreak, fullRunAt,
     coachDaily, coachAnswer, weightHistory
   };
 })();

@@ -65,6 +65,14 @@
       }
       return out;
     },
+    previousWorkout(before = this.todayKey()) {
+      const dates = Object.keys(this.S.logs).filter(date => date < before).sort().reverse();
+      for (const date of dates) {
+        const workouts = this.S.logs[date]?.workouts || [];
+        if (workouts.length) return { date, workout: workouts[workouts.length - 1] };
+      }
+      return null;
+    },
     previousMeals(before = this.todayKey()) {
       const meals = ["早餐", "午餐", "晚餐", "加餐"];
       const result = new Map();
@@ -1257,6 +1265,35 @@
         delete A.S.trainingOverrides[el.dataset.wd];
         store.save(); A.closeSheet(); A.render(); A.toast("已恢复系统安排 ✓");
         break;
+      case "workoutQuickOpen": {
+        const day = A.dayPlan(A.weekdayIdx());
+        const log = A.todayLog();
+        if (A.S.workoutDraft || log.workouts?.length || !["strength", "cardio"].includes(day.type)) {
+          A.showSheet(V.sheetManualWorkout());
+        } else {
+          A.showSheet(V.sheetQuickWorkout(day, A.todayKey()));
+        }
+        break;
+      }
+      case "workoutQuickSave": {
+        const minutes = Number(el.dataset.min);
+        const date = A.todayKey();
+        const wd = A.weekdayIdx();
+        const day = A.dayPlan(wd);
+        if (![15, 25, 40, 60].includes(minutes)) break;
+        if (el.dataset.date !== date || A.S.workoutDraft || A.todayLog().workouts?.length ||
+          day.title !== el.dataset.title || !["strength", "cardio"].includes(day.type)) {
+          A.closeSheet();
+          A.render();
+          return A.toast("今天的记录或安排有变化，可以用「记运动」补记");
+        }
+        if (!A.logWorkout(null, day.title, minutes, 0, "自记", wd, { date, manual: true }))
+          return A.toast("运动记录保存失败，请重试");
+        A.closeSheet();
+        A.render();
+        A.toast("已记录 " + day.title + " · " + minutes + " 分钟");
+        break;
+      }
       case "workoutLogOpen": A.showSheet(V.sheetManualWorkout()); break;
       case "workoutLogSave": {
         const name = $("#manual-name").value.trim();
@@ -1884,7 +1921,7 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 38</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 39</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
@@ -1909,7 +1946,7 @@
           metric("导航栏底端", tab.bottom),
           "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
         ];
-        A.showModal(`<h4>底部布局 · 版本 38</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+        A.showModal(`<h4>底部布局 · 版本 39</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
           <button class="btn" data-action="closeModal">关闭</button>`);
         break;
       }
