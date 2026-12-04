@@ -162,7 +162,7 @@ assert.match(restored.element('#sheet').innerHTML, /实际运动 &lt;20 分钟&g
 
 const { EXERCISES, searchExercises, Views, FitUI } = restored.ctx;
 assert.equal(new Set(EXERCISES.map(e => e.id)).size, EXERCISES.length);
-assert.equal(EXERCISES.length, 119);
+assert.equal(EXERCISES.length, 122);
 assert.ok(searchExercises('RDL').some(e => e.id === 'db_rdl'));
 assert.ok(searchExercises('爬楼').some(e => e.id === 'stairs'));
 assert.ok(searchExercises('坡走', {cat:'cardio', equip:'machine'}).some(e => e.id === 'incline_treadmill_walk'));
@@ -174,8 +174,8 @@ assert.equal((all.match(/class="exrow library-exercise"/g) || []).length, EXERCI
 assert.doesNotMatch(all, /data-action="exerciseMore"/);
 restored.ctx.App.navigate('fitness');
 restored.click('fitnessSection|library');
-assert.match(restored.element('#app').innerHTML, /动作库 · 119/);
-assert.match(restored.element('#app').innerHTML, /查看更多（剩 95 个）/);
+assert.match(restored.element('#app').innerHTML, /动作库 · 122/);
+assert.match(restored.element('#app').innerHTML, /查看更多（剩 98 个）/);
 restored.click('exerciseMore');
 assert.equal(FitUI.exerciseFilter.limit, 48);
 FitUI.exSearch('椭圆机');
@@ -497,6 +497,41 @@ assert.equal(swappedMoves.find(move => move.key === 'glute_bridge').sets[0].reps
 assert.equal(swappedMoves.some(move => move.key === 'barbell_hip_thrust'), false);
 assert.equal(resumedSwapApp.dayPlan(0).exercises[1].ex, 'barbell_hip_thrust');
 
+const alternatives = swap.ctx.exerciseAlternatives;
+const expectedAlternatives = [
+  ['machine_chest_press', 'body', 'pushup'],
+  ['lat_pulldown', 'bars', 'pullup'],
+  ['seated_cable_row', 'dumbbell', 'chest_supported_db_row'],
+  ['db_shoulder_press', 'machine', 'machine_shoulder_press'],
+  ['db_curl', 'band', 'band_biceps_curl'],
+  ['triceps_pushdown', 'band', 'band_triceps_pressdown'],
+  ['captains_chair', 'body', 'reverse_crunch'],
+  ['dead_bug', 'body', 'bird_dog']
+];
+for (const [from, equip, to] of expectedAlternatives) {
+  assert.ok(alternatives(from, equip).some(exercise => exercise.id === to), from);
+}
+assert.ok(!alternatives('lat_pulldown').some(exercise => exercise.id === 'db_row'));
+assert.ok(!alternatives('db_shoulder_press').some(exercise => exercise.id === 'db_lateral_raise'));
+assert.equal(alternatives('plank').length, 0);
+const upper = boot(restored.getSaved());
+const upperApp = upper.ctx.App;
+upperApp.S.logs = {};
+upperApp.S.trainingOverrides[0] = {
+  wd:0, type:'strength', custom:true, title:'上肢替换测试', focus:'full',
+  exercises:[{ex:'seated_cable_row', name:'坐姿划船', sets:2, reps:12, rest:60}]
+};
+upper.click('startPlanDay|0');
+upper.click('woSwapOpen', {b:'0'});
+upper.click('woSwapFilter', {b:'0',equip:'band'});
+assert.match(upper.element('#sheet').innerHTML, /弹力带坐姿划船/);
+assert.doesNotMatch(upper.element('#sheet').innerHTML, /胸托哑铃划船/);
+upper.click('woSwapApply', {b:'0',id:'band_row'});
+upper.click('woCompleteSet', {b:'0',s:'0'});
+upper.click('woFinishEarly');
+assert.equal(upperApp.todayLog().workouts[0].moves[0].key, 'band_row');
+assert.equal(upperApp.dayPlan(0).exercises[0].ex, 'seated_cable_row');
+
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
  const scope='https://example.test/fitday/';
@@ -507,13 +542,13 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=37')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=38')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v37');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v38');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and live exercise substitution; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and lower-body, upper-body and core substitution; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
 const measure = boot(restored.getSaved());
 assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);

@@ -609,7 +609,7 @@
 
   function workoutSwapOptions(index, equip) {
     if (WO?.mode !== "strength" || !WO.setsDone[index]?.length || WO.setsDone[index].some(Boolean)) return [];
-    return window.lowerBodyAlternatives(WO.course.blocks[index].ex, equip);
+    return window.exerciseAlternatives(WO.course.blocks[index].ex, equip);
   }
 
   function openWorkoutSwap(index, equip = "all") {
@@ -625,7 +625,7 @@
       <p class="small workout-swap-note">${V.esc(block.name || woEx(block.ex)?.name)} · 仅本次 · 保留 ${block.sets} 组</p>
       <div class="chips" aria-label="可用器械">${filters.map(item => `<button class="chip ${item.id === equip ? "on" : ""}" aria-pressed="${item.id === equip}" data-action="woSwapFilter" data-b="${index}" data-equip="${item.id}">${item.name}</button>`).join("")}</div>
       <div class="workout-swap-list">${choices.map(exercise => `<button class="workout-swap-option" data-action="woSwapApply" data-b="${index}" data-id="${exercise.id}">
-        <span><b>${V.esc(exercise.name)}</b><small>${V.esc(exercise.equip)} · ${V.esc(exercise.target[0])}</small></span>
+        <span><b>${V.esc(exercise.name)}</b><small>${V.esc(exercise.equip)} · ${V.esc(exercise.target[0])}${exercise.level >= 2 ? " · 难度 " + exercise.level : ""}</small></span>
         <span aria-hidden="true">›</span>
       </button>`).join("")}</div>
       <p class="small workout-swap-note">换动作后可重新填重量和实际次数。</p>`);
@@ -1884,7 +1884,7 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 37</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 38</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
@@ -1909,7 +1909,7 @@
           metric("导航栏底端", tab.bottom),
           "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
         ];
-        A.showModal(`<h4>底部布局 · 版本 37</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+        A.showModal(`<h4>底部布局 · 版本 38</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
           <button class="btn" data-action="closeModal">关闭</button>`);
         break;
       }

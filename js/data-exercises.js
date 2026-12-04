@@ -863,6 +863,20 @@ window.EXERCISES.push(...[
     cat: "strength", group: "背部", level: 2, met: 3.5, equip: "辅助引体机", target: ["背阔肌", "肱二头肌"],
     steps: ["按机身指示调好助力，握住把手再稳定踏上踏板", "向下拉肘，把身体向上拉", "控制下降后再下器械"],
     tips: ["多数配重式辅助机的配重越大，助力越大，以机身标识为准"], mistakes: ["让踏板突然回弹", "用摆腿借力"], breath: "向上呼气，回落吸气" },
+  { id: "machine_shoulder_press", name: "坐姿推肩机", en: "Machine Shoulder Press", aliases: ["器械推肩", "肩推机", "坐姿肩推"],
+    cat: "strength", group: "肩部", level: 1, met: 3.5, equip: "推肩机", target: ["三角肌", "肱三头肌"],
+    // Equipment reference: Technogym Shoulder Press, model MM69.
+    steps: ["按机身说明调座位和阻力，坐稳后握住把手", "沿器械轨迹向上推到舒适幅度", "控制把手回到起始位置"],
+    tips: ["先用轻阻力试推，确认座椅和把手位置合适"], mistakes: ["推起时腰背离开靠垫", "快速松手让配重回落"], breath: "推起时呼气，回落时吸气" },
+  { id: "band_biceps_curl", name: "弹力带弯举", en: "Band Biceps Curl", aliases: ["弹力带二头弯举", "弹力带肱二头弯举"],
+    cat: "strength", group: "手臂", level: 1, met: 3.5, equip: "弹力带", target: ["肱二头肌"],
+    // Reference for band curl and pressdown: https://www.acefitness.org/continuing-education/certified/july-2025/8897/the-ace-workout-builder-for-resistance-band-workouts/
+    steps: ["用脚踩稳弹力带，双手握住两端", "上臂贴近身体，屈肘将双手拉起", "慢慢伸肘，控制弹力带回到起始位置"],
+    tips: ["用轻阻力先试几次，检查弹力带有没有磨损"], mistakes: ["摇动身体借力", "松手让弹力带快速回弹"], breath: "弯举时呼气，下放时吸气" },
+  { id: "band_triceps_pressdown", name: "弹力带下压", en: "Band Triceps Pressdown", aliases: ["弹力带三头下压", "弹力带肱三头下压"],
+    cat: "strength", group: "手臂", level: 1, met: 3.5, equip: "弹力带＋固定锚点", target: ["肱三头肌"],
+    steps: ["用适配的锚点把弹力带固定在高位，确认连接牢靠", "双手握稳弹力带，肘靠近身体两侧", "伸肘将双手向下压，再控制回到起始位置"],
+    tips: ["开始前检查弹力带和锚点，先用轻阻力"], mistakes: ["手肘前后摆动借力", "回程松开弹力带"], breath: "下压时呼气，回程时吸气" },
   { id: "cable_lateral_raise", name: "绳索侧平举", en: "Cable Lateral Raise", aliases: ["龙门架侧平举"],
     cat: "strength", group: "肩部", level: 2, met: 3.5, equip: "龙门架", target: ["三角肌中束"],
     steps: ["侧对低位滑轮，远侧手握单柄", "手肘微屈，沿身体侧前方抬起手臂", "在可控制的高度停住，再缓慢放下"],
@@ -925,7 +939,8 @@ window.EX_EQUIPMENT = [
   { id: "barbell", name: "杠铃", match: /杠铃/ },
   { id: "band", name: "弹力带", match: /弹力带/ },
   { id: "machine", name: "健身房器械", match: /器械|龙门架|机(?:$|[＋+/、])/ },
-  { id: "kettlebell", name: "壶铃", match: /壶铃/ }
+  { id: "kettlebell", name: "壶铃", match: /壶铃/ },
+  { id: "bars", name: "单杠或双杠", match: /单杠|双杠/ }
 ];
 const exerciseAliases = {
   leg_press: ["腿举", "腿推", "倒蹬", "leg press"],
@@ -947,18 +962,35 @@ window.searchExercises = function (query, { cat = "all", equip = "all" } = {}) {
 };
 
 
-/* Similar lower-body movement patterns. Keep distinct patterns and timed holds out of the picker. */
-const lowerBodySwapGroups = [
+/* Keep substitutions within a movement pattern. Timed holds and cardio are excluded. */
+const exerciseSwapGroups = [
   ["barbell_hip_thrust", "db_hip_thrust", "machine_hip_thrust", "glute_bridge"],
   ["squat", "db_goblet_squat", "smith_squat", "leg_press"],
   ["lunge", "db_lunge"],
   ["glute_kick", "cable_glute_kickback"],
   ["clamshell", "side_lying_leg", "seated_hip_abduction"],
-  ["lever_leg_curl", "seated_leg_curl"]
+  ["lever_leg_curl", "seated_leg_curl"],
+  // Chest: horizontal and incline push.
+  ["db_bench_press", "db_floor_press", "machine_chest_press", "pushup", "kneel_pushup", "incline_pushup"],
+  ["incline_db_press", "decline_pushup"],
+  // Back: horizontal rows and vertical pulls.
+  ["db_row", "band_row", "seated_cable_row", "barbell_row", "chest_supported_db_row"],
+  ["lat_pulldown", "assisted_pullup", "pullup"],
+  // Shoulders and arms: keep pressing, raises and elbow work separate.
+  ["db_shoulder_press", "arnold_press", "machine_shoulder_press"],
+  ["db_lateral_raise", "cable_lateral_raise"],
+  ["db_bent_raise", "reverse_fly_machine"],
+  ["db_curl", "cross_hammer", "band_biceps_curl"],
+  ["triceps_pushdown", "band_triceps_pressdown"],
+  ["lying_triceps_ext", "seated_overhead_ext"],
+  // Core: moving exercises only. Keep stability, curling and leg raises separate.
+  ["dead_bug", "bird_dog"],
+  ["crunch", "jackknife"],
+  ["reverse_crunch", "leg_raise", "captains_chair"]
 ];
 
-window.lowerBodyAlternatives = function (id, equip = "all") {
-  const group = lowerBodySwapGroups.find(items => items.includes(id));
+window.exerciseAlternatives = function (id, equip = "all") {
+  const group = exerciseSwapGroups.find(items => items.includes(id));
   if (!group) return [];
   const equipment = window.EX_EQUIPMENT.find(item => item.id === equip);
   return group.filter(key => key !== id).map(window.findEx)
