@@ -162,7 +162,7 @@ assert.match(restored.element('#sheet').innerHTML, /实际运动 &lt;20 分钟&g
 
 const { EXERCISES, searchExercises, Views, FitUI } = restored.ctx;
 assert.equal(new Set(EXERCISES.map(e => e.id)).size, EXERCISES.length);
-assert.equal(EXERCISES.length, 117);
+assert.equal(EXERCISES.length, 119);
 assert.ok(searchExercises('RDL').some(e => e.id === 'db_rdl'));
 assert.ok(searchExercises('爬楼').some(e => e.id === 'stairs'));
 assert.ok(searchExercises('坡走', {cat:'cardio', equip:'machine'}).some(e => e.id === 'incline_treadmill_walk'));
@@ -174,8 +174,8 @@ assert.equal((all.match(/class="exrow library-exercise"/g) || []).length, EXERCI
 assert.doesNotMatch(all, /data-action="exerciseMore"/);
 restored.ctx.App.navigate('fitness');
 restored.click('fitnessSection|library');
-assert.match(restored.element('#app').innerHTML, /动作库 · 117/);
-assert.match(restored.element('#app').innerHTML, /查看更多（剩 93 个）/);
+assert.match(restored.element('#app').innerHTML, /动作库 · 119/);
+assert.match(restored.element('#app').innerHTML, /查看更多（剩 95 个）/);
 restored.click('exerciseMore');
 assert.equal(FitUI.exerciseFilter.limit, 48);
 FitUI.exSearch('椭圆机');
@@ -445,6 +445,58 @@ timed.click('woQuit');
 assert.equal(timed.getSaved().workoutDraft, undefined);
 assert.equal(timed.ctx.App.todayLog().workouts.length, 1);
 
+const swap = boot(restored.getSaved());
+const swapApp = swap.ctx.App;
+swapApp.S.logs = {};
+swapApp.S.trainingOverrides[0] = {
+  wd:0, type:'strength', custom:true, title:'臀腿替换测试', focus:'full',
+  exercises:[
+    {ex:'squat', name:'徒手深蹲', sets:2, reps:10, rest:45},
+    {ex:'barbell_hip_thrust', name:'杠铃臀推', sets:2, reps:12, rest:60}
+  ]
+};
+swap.click('startPlanDay|0');
+swap.click('woCompleteSet', {b:'0',s:'0'});
+swap.click('woSwapApply', {b:'0',id:'smith_squat'});
+assert.equal(swapApp.S.workoutDraft.course.blocks[0].ex, 'squat');
+swap.input('#test-weight', '60', {woLift:'weight', b:'1'});
+swap.click('woSwapOpen', {b:'1'});
+assert.match(swap.element('#sheet').innerHTML, /哑铃臀推/);
+assert.match(swap.element('#sheet').innerHTML, /器械臀推/);
+assert.match(swap.element('#sheet').innerHTML, /臀桥/);
+swap.click('woSwapFilter', {b:'1',equip:'body'});
+assert.match(swap.element('#sheet').innerHTML, /臀桥/);
+assert.doesNotMatch(swap.element('#sheet').innerHTML, /哑铃臀推|器械臀推/);
+swap.click('woSwapApply', {b:'1',id:'db_bench_press'});
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].ex, 'barbell_hip_thrust');
+const saveSwap = swap.ctx.localStorage.setItem;
+swap.ctx.localStorage.setItem = () => { throw Error('injected storage failure'); };
+swap.click('woSwapApply', {b:'1',id:'glute_bridge'});
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].ex, 'barbell_hip_thrust');
+assert.equal(swapApp.S.workoutDraft.lifts[1].weight, '60');
+swap.ctx.localStorage.setItem = saveSwap;
+swap.click('woSwapApply', {b:'1',id:'glute_bridge'});
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].ex, 'glute_bridge');
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].sets, 2);
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].reps, 12);
+assert.equal(swapApp.S.workoutDraft.course.blocks[1].rest, 60);
+assert.equal(swapApp.S.workoutDraft.lifts[1].weight, '');
+assert.equal(swapApp.S.workoutDraft.setsDone[0][0], true);
+assert.equal(swapApp.S.workoutDraft.rest.b, 0);
+const resumedSwap = boot(swap.getSaved());
+const resumedSwapApp = resumedSwap.ctx.App;
+resumedSwap.click('woResume');
+assert.match(resumedSwap.element('#wo').innerHTML, /臀桥/);
+resumedSwap.click('woSkipRest');
+resumedSwap.input('#test-weight', '0', {woLift:'weight', b:'1'});
+resumedSwap.input('#test-reps', '12', {woLift:'reps', b:'1'});
+resumedSwap.click('woCompleteSet', {b:'1',s:'0'});
+resumedSwap.click('woFinishEarly');
+const swappedMoves = resumedSwapApp.todayLog().workouts[0].moves;
+assert.equal(swappedMoves.find(move => move.key === 'glute_bridge').sets[0].reps, 12);
+assert.equal(swappedMoves.some(move => move.key === 'barbell_hip_thrust'), false);
+assert.equal(resumedSwapApp.dayPlan(0).exercises[1].ex, 'barbell_hip_thrust');
+
 async function checkSW(){
  const events={},deleted=[],puts=[];let cacheName,assets,networkFail=false,networkStatus=200;
  const scope='https://example.test/fitday/';
@@ -455,13 +507,13 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=36')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=37')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v36');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v37');
 }
-checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history and weekly comparison; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
+checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and live exercise substitution; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
 const measure = boot(restored.getSaved());
 assert.match(measure.element('#app').innerHTML, /data-action="nav\|report".*体型追踪/);

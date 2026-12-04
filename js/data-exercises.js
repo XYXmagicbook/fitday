@@ -825,6 +825,16 @@ window.EXERCISES.push(...[
     cat: "strength", group: "腿臀", level: 2, met: 3.5, equip: "杠铃＋训练凳", target: ["臀大肌", "腘绳肌"],
     steps: ["上背靠稳训练凳，脚掌踩实，杠铃配护垫置于髋部", "抬髋至躯干和大腿大致成一线", "缓慢下放到可控制的幅度"],
     tips: ["先用无负重版本熟悉动作"], mistakes: ["顶端仰头或用腰部反弓抬高"], breath: "抬髋时呼气，下放时吸气" },
+  { id: "db_hip_thrust", name: "哑铃臀推", en: "Dumbbell Hip Thrust", aliases: ["哑铃顶髋"],
+    cat: "strength", group: "腿臀", level: 2, met: 3.5, equip: "哑铃＋训练凳", target: ["臀大肌", "腘绳肌"],
+    // Equipment and setup: https://shuttlescience.com/library/db-hip-thrust
+    steps: ["把训练凳放稳，上背靠在凳缘，双脚踩稳地面", "将哑铃横放于髋部，用双手扶稳", "抬髋后缓慢下放，保持动作可控"],
+    tips: ["从徒手或轻重量开始，先确认凳子稳定"], mistakes: ["哑铃未扶稳", "顶端过度反弓腰背"], breath: "抬髋时呼气，下放时吸气" },
+  { id: "machine_hip_thrust", name: "器械臀推", en: "Machine Hip Thrust", aliases: ["臀推机", "臀推器", "固定器械臀推"],
+    cat: "strength", group: "腿臀", level: 1, met: 3.5, equip: "臀推机", target: ["臀大肌", "腘绳肌"],
+    // Equipment reference: https://www.technogym.com/en-US/product/selection-900-hip-thrust_MN2P.html
+    steps: ["按机身指示调整靠垫、起始挡位和阻力", "背靠垫面，双脚踩稳踏板，按说明固定髋垫或束带", "抬髋并控制回程，结束后按机身指示锁止"],
+    tips: ["第一次用不同型号的器械时，先看机身说明"], mistakes: ["髋垫或束带未固定就开始", "回程让配重快速落下"], breath: "抬髋时呼气，回程时吸气" },
   { id: "smith_squat", name: "史密斯深蹲", en: "Smith Machine Squat", aliases: ["史密斯蹲"],
     cat: "strength", group: "腿臀", level: 2, met: 5, equip: "史密斯机", target: ["股四头肌", "臀大肌"],
     steps: ["先试空杆并设好安全挡位", "杠杆落在上背，稳定站好后解锁", "屈髋屈膝下蹲，再用全脚掌撑地站起"],
@@ -936,3 +946,21 @@ window.searchExercises = function (query, { cat = "all", equip = "all" } = {}) {
   });
 };
 
+
+/* Similar lower-body movement patterns. Keep distinct patterns and timed holds out of the picker. */
+const lowerBodySwapGroups = [
+  ["barbell_hip_thrust", "db_hip_thrust", "machine_hip_thrust", "glute_bridge"],
+  ["squat", "db_goblet_squat", "smith_squat", "leg_press"],
+  ["lunge", "db_lunge"],
+  ["glute_kick", "cable_glute_kickback"],
+  ["clamshell", "side_lying_leg", "seated_hip_abduction"],
+  ["lever_leg_curl", "seated_leg_curl"]
+];
+
+window.lowerBodyAlternatives = function (id, equip = "all") {
+  const group = lowerBodySwapGroups.find(items => items.includes(id));
+  if (!group) return [];
+  const equipment = window.EX_EQUIPMENT.find(item => item.id === equip);
+  return group.filter(key => key !== id).map(window.findEx)
+    .filter(ex => ex && (!equipment || equipment.match.test(ex.equip)));
+};

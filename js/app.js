@@ -607,6 +607,52 @@
     return b < 0 ? null : { b, s: WO.setsDone[b].indexOf(false) };
   }
 
+  function workoutSwapOptions(index, equip) {
+    if (WO?.mode !== "strength" || !WO.setsDone[index]?.length || WO.setsDone[index].some(Boolean)) return [];
+    return window.lowerBodyAlternatives(WO.course.blocks[index].ex, equip);
+  }
+
+  function openWorkoutSwap(index, equip = "all") {
+    const options = workoutSwapOptions(index);
+    if (!options.length) return;
+    const V = window.Views;
+    const block = WO.course.blocks[index];
+    const choices = workoutSwapOptions(index, equip);
+    const filters = [{ id: "all", name: "全部" }, ...window.EX_EQUIPMENT.filter(item =>
+      options.some(exercise => item.match.test(exercise.equip)))];
+    App.showSheet(`<div class="grab"></div>
+      <div class="editor-heading"><h3>替换动作</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭">×</button></div>
+      <p class="small workout-swap-note">${V.esc(block.name || woEx(block.ex)?.name)} · 仅本次 · 保留 ${block.sets} 组</p>
+      <div class="chips" aria-label="可用器械">${filters.map(item => `<button class="chip ${item.id === equip ? "on" : ""}" aria-pressed="${item.id === equip}" data-action="woSwapFilter" data-b="${index}" data-equip="${item.id}">${item.name}</button>`).join("")}</div>
+      <div class="workout-swap-list">${choices.map(exercise => `<button class="workout-swap-option" data-action="woSwapApply" data-b="${index}" data-id="${exercise.id}">
+        <span><b>${V.esc(exercise.name)}</b><small>${V.esc(exercise.equip)} · ${V.esc(exercise.target[0])}</small></span>
+        <span aria-hidden="true">›</span>
+      </button>`).join("")}</div>
+      <p class="small workout-swap-note">换动作后可重新填重量和实际次数。</p>`);
+  }
+
+  function swapWorkoutMove(index, id) {
+    const exercise = workoutSwapOptions(index).find(option => option.id === id);
+    if (!exercise) return App.toast("这个动作已开始，或选项已失效");
+    const { course, strengthBlock } = WO;
+    const previousLift = WO.lifts[index];
+    WO.course = { ...course, blocks: course.blocks.map((block, position) => position === index
+      ? { ...block, ex: exercise.id, name: exercise.name } : block) };
+    WO.lifts[index] = { weight: "", reps: "" };
+    WO.strengthBlock = index;
+    if (!checkpointWorkout()) {
+      WO.course = course;
+      WO.lifts[index] = previousLift;
+      WO.strengthBlock = strengthBlock;
+      return;
+    }
+    App.closeSheet();
+    const body = $("#wo .wo-body");
+    if (body) body.scrollTop = 0;
+    renderWOMain();
+    App.toast("本次已换成" + exercise.name);
+  }
+
   function workoutMoveKey(block) {
     return block.ex || "custom:" + block.name.trim().normalize("NFKC").toLowerCase();
   }
@@ -794,6 +840,7 @@
           <div class="wo-current-meta">
             <strong>${rest ? "下一组 · " : ""}第 ${s + 1} / ${block.sets} 组</strong>
             <span>${V.esc(block.reps)}${typeof block.reps === "number" ? " 次" : ""}</span>
+            ${workoutSwapOptions(b).length ? `<button class="wo-text-button" data-action="woSwapOpen" data-b="${b}">替换动作</button>` : ""}
           </div>
           ${rest ? `<div id="wo-restbar" class="wo-rest-clock">
             <span class="wo-rest-number" id="rest-num" aria-label="剩余休息时间">${fmt(rest.remain)}</span>
@@ -821,6 +868,7 @@
                 ${count === marks.length ? `<span class="wo-complete-label">已完成</span>`
                   : bi !== b ? `<button class="wo-text-button" data-action="woFocus" data-b="${bi}" aria-label="切换到${moveName}">切换</button>` : ""}
               </div>
+              ${bi !== b && workoutSwapOptions(bi).length ? `<button class="wo-text-button" data-action="woSwapOpen" data-b="${bi}" aria-label="替换${moveName}">替换动作</button>` : ""}
               <div class="wo-set-grid" aria-label="${moveName}的组数记录">
                 ${marks.map((marked, si) => `<button class="wo-set-chip ${marked ? "is-done" : bi === b && si === s ? "is-next" : ""}"
                   title="${WO.setDetails[bi][si] ? V.strengthSetText(WO.setDetails[bi][si]) : ""}" data-action="woSet" data-b="${bi}" data-s="${si}" aria-label="${moveName}第 ${si + 1} 组" aria-pressed="${marked}">${marked ? "✓" : si + 1}</button>`).join("")}
@@ -1266,6 +1314,9 @@
         renderWOMain();
         break;
       }
+      case "woSwapOpen": openWorkoutSwap(Number(el.dataset.b)); break;
+      case "woSwapFilter": openWorkoutSwap(Number(el.dataset.b), el.dataset.equip); break;
+      case "woSwapApply": swapWorkoutMove(Number(el.dataset.b), el.dataset.id); break;
       case "woFinishEarly": finishWO(); break;
       case "woPause":
         if (WO && (WO.mode !== "strength" || WO.rest)) setWorkoutPaused(!WO.paused);
@@ -1833,7 +1884,7 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 36</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 37</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
@@ -1858,7 +1909,7 @@
           metric("导航栏底端", tab.bottom),
           "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
         ];
-        A.showModal(`<h4>底部布局 · 版本 36</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+        A.showModal(`<h4>底部布局 · 版本 37</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
           <button class="btn" data-action="closeModal">关闭</button>`);
         break;
       }

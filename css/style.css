@@ -1216,3 +1216,9 @@ html[data-fs="xlarge"] .today-course .tc-info b, html[data-fs="xlarge"] .stat-gr
 html[data-fs="xlarge"] .home-head .who b, html[data-fs="xlarge"] .ed-name { font-size: 24px; }
 html[data-fs="xlarge"] .wo-name { font-size: 33px; }
 
+
+.workout-swap-note { margin: 8px 0; }
+.workout-swap-list { display: grid; gap: 7px; }
+.workout-swap-option { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 54px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+.workout-swap-option small { display: block; color: var(--sub); margin-top: 2px; }
+.wo-current-meta { flex-wrap: wrap; }
