@@ -65,13 +65,26 @@
       }
       return out;
     },
-    previousWorkout(before = this.todayKey()) {
-      const dates = Object.keys(this.S.logs).filter(date => date < before).sort().reverse();
+    recentWorkouts(limit, through = this.todayKey(), before = null) {
+      const result = [];
+      const seen = new Set();
+      const dates = Object.keys(this.S.logs)
+        .filter(date => date <= through && (!before || date < before)).sort().reverse();
       for (const date of dates) {
         const workouts = this.S.logs[date]?.workouts || [];
-        if (workouts.length) return { date, workout: workouts[workouts.length - 1] };
+        for (let i = workouts.length - 1; i >= 0; i--) {
+          const workout = workouts[i];
+          const name = typeof workout.name === "string" ? workout.name.trim() : "";
+          if (!name || seen.has(name)) continue;
+          seen.add(name);
+          result.push({ date, workout });
+          if (result.length === limit) return result;
+        }
       }
-      return null;
+      return result;
+    },
+    previousWorkout(before = this.todayKey()) {
+      return this.recentWorkouts(1, this.todayKey(), before)[0] || null;
     },
     previousMeals(before = this.todayKey()) {
       const meals = ["早餐", "午餐", "晚餐", "加餐"];
@@ -169,6 +182,7 @@
       sheet.scrollTop = 0;
     },
     closeSheet() {
+      this.quickWorkout = null;
       window.FitUI.foodSheet = null;
       $("#sheetwrap").classList.add("hidden");
     },
@@ -1266,35 +1280,63 @@
         store.save(); A.closeSheet(); A.render(); A.toast("已恢复系统安排 ✓");
         break;
       case "workoutQuickOpen": {
+        const date = A.todayKey();
         const day = A.dayPlan(A.weekdayIdx());
-        const log = A.todayLog();
-        if (A.S.workoutDraft || log.workouts?.length || !["strength", "cardio"].includes(day.type)) {
-          A.showSheet(V.sheetManualWorkout());
-        } else {
-          A.showSheet(V.sheetQuickWorkout(day, A.todayKey()));
-        }
+        const recent = A.recentWorkouts(3);
+        const previous = A.previousWorkout();
+        const repeat = previous?.workout;
+        const today = A.todayLog().workouts || [];
+        const canRepeat = repeat && Number.isInteger(repeat.min) && repeat.min > 0 && repeat.min <= 1440 &&
+          !today.some(workout => workout.name === repeat.name && workout.min === repeat.min);
+        const planned = ["strength", "cardio"].includes(day.type) ? [day.title] : [];
+        const defaults = ["椭圆机", "跑步机坡走", "臀腿训练", "上肢训练", "步行"];
+        const names = [...new Set([...planned, ...recent.map(item => item.workout.name), ...defaults])];
+        A.quickWorkout = {
+          date, selected: null, repeat: canRepeat ? previous : null,
+          options: names.map(name => ({ name, minutes: recent.find(item => item.workout.name === name)?.workout.min }))
+        };
+        A.showSheet(V.sheetQuickWorkout(A.quickWorkout));
         break;
       }
+      case "workoutQuickSelect": {
+        const index = Number(el.dataset.option);
+        if (!A.quickWorkout?.options[index]) break;
+        A.quickWorkout.selected = index;
+        A.showSheet(V.sheetQuickWorkout(A.quickWorkout));
+        break;
+      }
+      case "workoutQuickBack":
+        if (!A.quickWorkout) break;
+        A.quickWorkout.selected = null;
+        A.showSheet(V.sheetQuickWorkout(A.quickWorkout));
+        break;
+      case "workoutQuickRepeat":
       case "workoutQuickSave": {
-        const minutes = Number(el.dataset.min);
+        const quick = A.quickWorkout;
+        if (!quick) break;
+        const repeat = act === "workoutQuickRepeat";
+        const name = repeat ? quick.repeat?.workout.name : quick.options[quick.selected]?.name;
+        const minutes = Number(repeat ? quick.repeat?.workout.min
+          : el.dataset.min === "custom" ? $("#quick-workout-minutes").value : el.dataset.min);
         const date = A.todayKey();
-        const wd = A.weekdayIdx();
-        const day = A.dayPlan(wd);
-        if (![15, 25, 40, 60].includes(minutes)) break;
-        if (el.dataset.date !== date || A.S.workoutDraft || A.todayLog().workouts?.length ||
-          day.title !== el.dataset.title || !["strength", "cardio"].includes(day.type)) {
+        if (!name?.trim()) break;
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return A.toast("请输入 1–1440 分钟");
+        if (quick.date !== date) {
           A.closeSheet();
           A.render();
-          return A.toast("今天的记录或安排有变化，可以用「记运动」补记");
+          return A.toast("日期变了，请重新打开「记运动」");
         }
-        if (!A.logWorkout(null, day.title, minutes, 0, "自记", wd, { date, manual: true }))
+        if (!A.logWorkout(null, name, minutes, 0, "自记", A.weekdayIdx(), { date, manual: true }))
           return A.toast("运动记录保存失败，请重试");
         A.closeSheet();
         A.render();
-        A.toast("已记录 " + day.title + " · " + minutes + " 分钟");
+        A.toast("已记录 " + name + " · " + minutes + " 分钟");
         break;
       }
-      case "workoutLogOpen": A.showSheet(V.sheetManualWorkout()); break;
+      case "workoutLogOpen":
+        A.quickWorkout = null;
+        A.showSheet(V.sheetManualWorkout());
+        break;
       case "workoutLogSave": {
         const name = $("#manual-name").value.trim();
         const min = +$("#manual-min").value;
@@ -1921,7 +1963,7 @@
         location.reload();
         break;
       case "about":
-        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 39</h4>
+        A.showModal(`<h4>🔥 FitDay 燃动日记 · 版本 40</h4>
           <div class="mp">每一天的坚持，都在塑造更好的自己。<br><br>
           · 运动教学知识库：${window.EXERCISES.length}个动作详解<br>
           · 食物卡路里库：${window.allFoods().length}种常见食物<br>
@@ -1946,7 +1988,7 @@
           metric("导航栏底端", tab.bottom),
           "导航栏内边距 " + window.getComputedStyle(tabbar).paddingBottom
         ];
-        A.showModal(`<h4>底部布局 · 版本 39</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
+        A.showModal(`<h4>底部布局 · 版本 40</h4><pre class="mp layout-metrics">${V.esc(lines.join("\n"))}</pre>
           <button class="btn" data-action="closeModal">关闭</button>`);
         break;
       }

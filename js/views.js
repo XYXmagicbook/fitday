@@ -919,13 +919,30 @@ window.Views = (function () {
       </div>`;
   }
 
-  function sheetQuickWorkout(day, date) {
-    return `<div class="grab"></div>
-      <div class="editor-heading"><h3>记录今天的训练</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭">×</button></div>
-      <p class="quick-workout-title">${esc(day.title)}</p>
-      <div class="quick-workout-options">${[15, 25, 40, 60].map(min => `
-        <button class="btn ghost" data-action="workoutQuickSave" data-title="${esc(day.title)}" data-date="${esc(date)}" data-min="${min}">记 ${min} 分钟</button>`).join("")}</div>
-      <button class="home-custom-plan" data-action="workoutLogOpen">其他运动、时长或日期 ›</button>`;
+  function sheetQuickWorkout({ options, selected, repeat }) {
+    const option = options[selected];
+    const head = `<div class="grab"></div>
+      <div class="editor-heading"><h3>记运动</h3><button class="editor-close" data-action="closeSheet" aria-label="关闭">×</button></div>`;
+    if (!option) return head + `
+      ${repeat ? `<button class="btn ghost quick-workout-repeat" data-action="workoutQuickRepeat">
+        和上次一样 · ${esc(repeat.workout.name)} ${repeat.workout.min} 分钟</button>` : ""}
+      <p class="quick-workout-title">今天做了什么？</p>
+      <div class="quick-workout-options">${options.map(({ name }, index) => `
+        <button class="btn ghost" data-action="workoutQuickSelect" data-option="${index}">${esc(name)}</button>`).join("")}</div>
+      <button class="home-custom-plan" data-action="workoutLogOpen">其他运动或补记过去日期 ›</button>`;
+
+    const usual = Number.isInteger(option.minutes) && option.minutes >= 1 && option.minutes <= 1440 ? [option.minutes] : [];
+    const durations = [...new Set([...usual, 15, 25, 40, 60])].sort((a, b) => a - b);
+    return head + `
+      <div class="quick-workout-selection"><p class="quick-workout-title">${esc(option.name)}</p>
+        <button class="home-custom-plan" data-action="workoutQuickBack">换个运动</button></div>
+      <div class="quick-workout-options">${durations.map(min => `
+        <button class="btn ghost" data-action="workoutQuickSave" data-min="${min}">记 ${min} 分钟</button>`).join("")}</div>
+      <label class="fl" for="quick-workout-minutes">其他时长（分钟）</label>
+      <div class="quick-workout-custom">
+        <input type="number" id="quick-workout-minutes" min="1" max="1440" inputmode="numeric">
+        <button class="btn small" data-action="workoutQuickSave" data-min="custom">保存</button>
+      </div>`;
   }
 
   function sheetManualWorkout() {
@@ -952,7 +969,7 @@ window.Views = (function () {
     const courseCat = ui.courseCat || "all";
     const ex = window.FitUI.exerciseFilter;
     return `
-    <div class="topbar"><h1>训练</h1></div>
+    <div class="topbar"><h1>训练</h1><button class="bar-act" data-action="workoutQuickOpen">记运动</button></div>
     <div class="page">
       ${todayTrainingCard(dayPlan, window.App.S.profile.weight)}
       <div class="seg" aria-label="训练资源">
