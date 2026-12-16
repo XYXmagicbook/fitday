@@ -1,0 +1,24 @@
+.resource-row { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; margin-top:16px; }
+.resource-row article { padding:18px 22px; }
+.resource-row p { margin:7px 0 0; color:#50617f; }
+.resource-row .actions { margin-bottom:0; }
+.coach-shell { max-width:1040px; margin:24px auto 0; }
+.coach-intro { display:flex; justify-content:space-between; align-items:center; gap:18px; padding:22px; }
+.coach-intro p { color:#50617f; margin:5px 0 0; }
+.coach-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.coach-tabs .selected { background:#e9efff; color:#244fc9; box-shadow:inset 0 -2px #245aca; }
+.coach-columns { display:grid; grid-template-columns:minmax(0,1.27fr) minmax(280px,1fr); gap:16px; }
+.coach-columns article { padding:22px; min-width:0; }
+.coach-columns figure { margin:17px 0 0; }
+.coach-columns figure img { display:block; width:100%; border-radius:10px; }
+.coach-columns figcaption, .coach-columns label { color:#586987; display:block; margin:13px 0 0; }
+.coach-columns textarea { height:auto; min-height:104px; color:#12284e; margin:8px 0; }
+.coach-question { font-weight:600; margin:10px 0; color:#233d74; }
+.coach-link { display:inline-flex; color:#fff; padding:11px 16px; border-radius:9px; text-decoration:none; gap:8px; align-items:center; background:#2859e7; white-space:nowrap; }
+.coach-columns .actions { margin:9px 0 0; }
+.measurement-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
+.measurement-bar output { font-weight:700; color:#1b4ebe; margin-right:auto; padding:8px 12px; background:#edf2ff; border-radius:8px; min-height:38px; }
+.measurement-frame { width:100%; border:1px solid #dce5f5; border-radius:10px; background:#fff; height:min(56vh,550px); min-height:310px; }
+.original-frame { width:100%; height:min(66vh,570px); border:1px solid #dce5f5; }
+@media(max-width:1050px) {header>div{height:auto;min-height:66px;flex-wrap:wrap;padding-top:9px} nav{order:3; flex-basis:100%; justify-content:space-between; overflow:auto;white-space:nowrap} nav button{padding:8px 9px}}
+@media(max-width:720px) {.resource-row,.coach-columns{grid-template-columns:1fr} .coach-intro{align-items:flex-start;flex-direction:column} .measurement-bar button{padding:7px 9px}}

@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px system-ui;color:#173563}#info{position:absolute;top:0;left:10px;background:white;z-index:2}</style><div id="info">正在加载 GeoGebra 平面构造…</div><div id="applet"></div>
 <script>
 const fold=location.search.includes('fold'), info=document.getElementById('info')
-const timer=setTimeout(()=>info.textContent='网络加载较慢，可关闭窗口，使用主页面的自由实验。',13000)
+const timer=setTimeout(()=>info.textContent='仍在连接 GeoGebra。可关闭窗口，回到自由实验操作。',13000)
 function load(){
  new GGBApplet({appName:'classic',language:'zh',width:innerWidth-4,height:innerHeight-5,showMenuBar:false,showToolBar:false,showAlgebraInput:false,perspective:'G',appletOnLoad(g){
  clearTimeout(timer);info.style.cssText='background:#e9f0ff;color:#1d4fba;padding:10px;border-radius:8px;position:absolute;top:10px;left:10px;pointer-events:none;font-weight:600'
@@ -14,8 +14,28 @@ function load(){
  if(fold){g.setVisible('theta',false);g.setLabelVisible('a',false);g.setPointSize('B',8);g.setColor('B',241,113,40)}
  else{for(let [k,l] of [['C','B₁'],['D','A₁']]){g.setCaption(k,l);g.setLabelStyle(k,3)}
  g.setPointSize('O',8);g.setColor('O',38,85,215);g.setVisible('P',false);g.setVisible('Q',false);for(let k of ['a','b'])g.setLabelVisible(k,false)}
- const measure=()=>{let angle=g.getValue('a')*180/Math.PI;info.textContent=fold?'∠AOB = '+angle.toFixed(1)+'°':'∠A₁BB₁ = '+Math.round(g.getValue('b')*180/Math.PI)+'°　点 O 处 = '+Math.round(angle)+'°'}
- measure();setInterval(measure,200)
+ const point = fold ? 'B' : 'O';
+ const samples = fold ? [[4,0],[0,4],[-2,Math.sqrt(12)]] : [[3,-1],[1,1],[4,1.7]];
+ let sampleIndex=0;
+ function measure(){
+   const angle = g.getValue('a')*180/Math.PI;
+   if (!Number.isFinite(angle)) return;
+   const x = g.getXcoord(point), y = g.getYcoord(point);
+   info.textContent=fold ? '∠AOB = '+angle.toFixed(1)+'°' :
+     '∠A₁BB₁ = '+Math.round(g.getValue('b')*180/Math.PI)+'°　点 O 处 = '+Math.round(angle)+'°';
+   parent.postMessage({type:'geometry20-reading', experiment:fold?'fold':'point', angle, x, y},location.origin);
+ }
+ function sample(e){
+   if (e.source!==parent || e.origin!==location.origin || e.data!=='geometry20-next-point') return;
+   sampleIndex=(sampleIndex+1)%samples.length;
+   g.setCoords(point,...samples[sampleIndex]);
+   measure();
+ }
+ if (fold) sampleIndex=2;
+ window.addEventListener('message',sample);
+ measure();
+ const readingTimer=setInterval(measure,200);
+ window.addEventListener('pagehide',()=>clearInterval(readingTimer),{once:true});
  for(let k of (fold?['m','n']:['m','n','f','g'])){g.setLineThickness(k,6);g.setColor(k,...('mf'.includes(k)?[39,85,231]:[240,105,34]))}
  }},true).inject('applet')
 }
