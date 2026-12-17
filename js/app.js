@@ -158,6 +158,7 @@
           default: html = V.home();
         }
       }
+      document.documentElement.setAttribute("data-focus", S.obDone ? Growth.mode() : "full");
       appEl.innerHTML = html;
       appEl.scrollTop = 0;
       const showBar = S.profile && S.obDone && this.tabbarViews.indexOf(this.view) >= 0;
@@ -182,6 +183,7 @@
       sheet.scrollTop = 0;
     },
     closeSheet() {
+      Growth.clear();
       this.quickWorkout = null;
       window.FitUI.foodSheet = null;
       $("#sheetwrap").classList.add("hidden");
@@ -248,11 +250,11 @@
       };
       const wd = App.weekdayIdx();
       const plan = S.plan;
-      if (S.settings.water) plan.waterSlots.forEach(sl => {
+      if (Growth.mode()==="full" && S.settings.water) plan.waterSlots.forEach(sl => {
         if (sl.time === hm) fire("water-" + sl.time, "该喝水啦💧 补充" + sl.ml + "ml，让身体保持最佳状态");
       });
       if (S.settings.train) {
-        const dp = this.dayPlan(wd);
+        const dp = Growth.current();
         if (dp && (dp.type === "strength" || dp.type === "cardio") && dp.time === hm) {
           const cyc = App.cyc();
           if (cyc && cyc.isPeriod && cyc.periodDay <= 2)
@@ -261,7 +263,7 @@
             fire("train", "该训练了💪 今天是【" + dp.title + "】(" + dp.time + ")，动起来！");
         }
       }
-      if (S.settings.meal) plan.meals.forEach(m => {
+      if (Growth.mode()==="full" && S.settings.meal) plan.meals.forEach(m => {
         if (m.time === hm) fire("meal-" + m.name, "记得记录" + m.name + "饮食🍎 目标约" + m.kcal + "kcal");
       });
       if (S.settings.sleep && plan.sleepTime === hm) fire("sleep", "睡前回顾一下今天的打卡吧🌙 早睡才能睡出好状态");
@@ -314,8 +316,7 @@
       return null;
     },
     /* 从分化课表开始某个力量日 */
-    startPlanDay(wd) {
-      const d = this.dayPlan(wd);
+    startPlanDay(wd, d = this.dayPlan(wd)) {
       if (!d || d.type !== "strength") return;
       const go = () => {
         App.closeModal();
@@ -760,6 +761,7 @@
     }
     const draft = WO;
     delete App.S.workoutDraft;
+    const best = moves?.length ? Growth.newBest(moves) : "";
     const saved = min >= 1 ? App.logWorkout(c.id || null, c.name, min, kcal, WO.tag, WO.wd, { moves }) : store.save();
     if (!saved) {
       draft.done = false;
@@ -772,7 +774,7 @@
     App.closeModal();
     closeWO();
     const summary = "训练完成 🔥 已记录 " + Math.round(min) + " 分钟" + (c.custom ? "" : " / " + Math.round(kcal) + " kcal");
-    App.toast(min >= 1 ? summary : "本次训练未产生记录", true);
+    App.toast(min >= 1 ? summary + best : "本次训练未产生记录", true);
   }
 
   function woExitConfirm() {
@@ -1131,6 +1133,7 @@
     const A = App, V = window.Views, E = window.FitEngine;
     const [act, arg] = action.split("|");
 
+    if (act.startsWith("fd")) return Growth.handle(act,arg,store.save,dispatch);
     switch (act) {
       /* 引导 */
       case "obNext":
@@ -1265,6 +1268,7 @@
         const base = A.S.plan.week[wd];
         A.S.trainingOverrides[wd] = { wd, type: "strength", focus: "full", title, exercises, custom: true,
           time: base.time, note: "按你设置的动作和组数训练" };
+        if (wd===A.weekdayIdx()) delete A.todayLog().choice;
         store.save(); A.closeSheet(); A.render(); A.toast("自定义训练已保存 ✓");
         break;
       }
@@ -1272,16 +1276,18 @@
         const wd = +el.dataset.wd;
         A.S.trainingOverrides[wd] = { wd, type: "rest", focus: "rest", title: "休息", custom: true,
           time: null, note: "固定休息日" };
+        if (wd===A.weekdayIdx()) delete A.todayLog().choice;
         store.save(); A.closeSheet(); A.render(); A.toast("已设为每周固定休息日 ✓");
         break;
       }
       case "customPlanReset":
         delete A.S.trainingOverrides[el.dataset.wd];
+        if (+el.dataset.wd===A.weekdayIdx()) delete A.todayLog().choice;
         store.save(); A.closeSheet(); A.render(); A.toast("已恢复系统安排 ✓");
         break;
       case "workoutQuickOpen": {
         const date = A.todayKey();
-        const day = A.dayPlan(A.weekdayIdx());
+        const day = Growth.current();
         const recent = A.recentWorkouts(3);
         const previous = A.previousWorkout();
         const repeat = previous?.workout;
@@ -1503,12 +1509,12 @@
           break;
         }
         const meal = el.dataset.meal;
-        const previous = A.previousMeals().get(meal);
+        const previous = el.dataset.combo != null ? A.S.combos[el.dataset.combo] : A.previousMeals().get(meal);
         if (!previous) return A.toast("还没有可复用的" + meal);
         const items = new Map(previous.items.map((entry, index) => [
           "copy:" + index, { food: dietEntryFood(entry), grams: foodGrams(entry.g) }
         ]));
-        FitUI.foodDraft = { meal, items, sourceDate: previous.date, sourceMeal: meal };
+        FitUI.foodDraft = { meal, items, sourceDate: previous.date, combo: el.dataset.combo!=null, sourceMeal: meal };
         FitUI.refreshFoodDraft();
         openFoodBatch();
         break;
@@ -1686,7 +1692,8 @@
           ${log.photos ? `<div class="meal-line"><span class="mn">📸 身材记录</span><span class="mk">${V.esc(log.photos)} 张</span></div>` : ""}
           ${st.full ? '<div class="sub" style="margin-top:8px">🎉 这一天三环全亮！</div>' : ""}`
           : '<div class="empty-tip">这天暂无记录</div>';
-        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${V.esc(key)} 的记录</h3>${details}`);
+        A.showSheet(`<div class="grab"></div><h3 style="margin:4px 0">${V.esc(key)} 的记录</h3>${Growth.digest(key)}${details}
+        ${key <= A.todayKey() ? `<button class="fd-btn" data-action="fdDiary|${V.esc(key)}">随手记 / 补日记</button>` : ""}`);
         break;
       }
       case "repSeg": A.S.ui.repSeg = el.dataset.v; store.save(); A.render(); break;
@@ -1835,6 +1842,7 @@
           const value = ($("#ms-" + key)?.value || "").trim();
           if (!value) continue;
           const number = Number(value);
+          if (key === "fatPct" && number > 100) return A.toast("体脂率不能超过 100%");
           if (!Number.isFinite(number) || number <= 0) return A.toast("请填写有效的" + name);
           vals[key] = number;
         }

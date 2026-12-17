@@ -21,7 +21,7 @@ function boot(saved) {
     setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),
     setTimeout:()=>0,clearTimeout(){}};
   ctx.window = ctx; vm.createContext(ctx);
-  for (const file of ['data-foods','data-exercises','data-courses','data-videos','ex-anim','engine','achievements','views','app']) vm.runInContext(read(`js/${file}.js`),ctx,{filename:`js/${file}.js`});
+  for (const file of ['data-foods','data-exercises','data-courses','data-videos','ex-anim','engine','achievements','views','growth','app']) vm.runInContext(read(`js/${file}.js`),ctx,{filename:`js/${file}.js`});
   return {
     ctx, element, getSaved:()=>JSON.parse(stored.get('fitday_state')),
     click(action,dataset={}){events.click({target:{closest:sel=>sel==='[data-action]'?{dataset:{action,...dataset}}:null},preventDefault(){}});},
@@ -626,11 +626,11 @@ async function checkSW(){
  const index=read('index.html');for(const match of index.matchAll(/(?:src|href)="((?:js|css)\/[^\"]+)"/g))assert.ok(assets.includes('./'+match[1]),match[1]);
  events.activate({waitUntil:p=>pending=p});await pending;assert.deepEqual(deleted,['fitday-cache-%2Ffitday%2F-v24']);
  async function request(url,mode='cors'){let response;const work=[];events.fetch({request:{url,method:'GET',mode},waitUntil:p=>work.push(p),respondWith:p=>response=p});if(!response)return;const result=await response;await Promise.all(work);return result;}
- assert.equal(await(await request(scope+'js/app.js?v=40')).text(),'online');assert.equal(puts.length,1);
+ assert.equal(await(await request(scope+'js/app.js?v=41')).text(),'online');assert.equal(puts.length,1);
  networkStatus=404;await request(scope+'missing.js');assert.equal(puts.length,1);
  networkFail=true;assert.equal(await(await request(scope+'deep','navigate')).text(),'cached app');assert.equal((await request(scope+'missing.js')).type,'error');
  assert.equal(await request('https://example.test/fitday-pro/'),undefined);
- assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v40');
+ assert.equal(cacheName,'fitday-cache-%2Ffitday%2F-v41');
 }
 checkSW().then(()=>console.log(`PASS: ${count} plan combinations; onboarding, reload, injected failure/retry, history preservation; food search, portions, meal assignment, custom food, record edits, batch save and retry; recent records, workout review, meal reuse, workout resume, load history, weekly comparison and lower-body, upper-body and core substitution, quick workout, repeat activity, and partial meal feedback; SW assets, cache isolation, offline fallback.`)).catch(error=>{console.error(error);process.exitCode=1;});
 
@@ -653,3 +653,78 @@ measure.ctx.App.S.logs['2000-01-01'] = {measures:{thigh_l:57.1}};
 measure.click('repSeg', {v:'month'});
 assert.match(measure.element('#app').innerHTML, /<polyline points=/);
 assert.match(measure.element('#app').innerHTML, />56\.4cm<\/text>/);
+
+// Everyday modes, temporary plans, independent journals and workout history.
+const daily = boot(light.getSaved());
+const da = daily.ctx.App, growth = daily.ctx.Growth, now = da.todayKey();
+da.S.logs = {};
+da.weekdayIdx = () => 0;
+const baseline = JSON.stringify(da.dayPlan(0));
+daily.click('fdSelect|simple');
+assert.doesNotMatch(daily.element('#app').innerHTML,/记饮食|记饮水|上次重量/);
+assert.equal(boot(daily.getSaved()).ctx.Growth.mode(),'simple');
+daily.click('fdSelect|train');
+daily.click('fdPlan|rest');
+assert.equal(growth.current().type,'rest');
+assert.equal(da.todayLog().workouts,undefined);
+daily.click('fdDiary');
+daily.element('#fd-note').value='<b>休息一下</b>';
+daily.click('fdSave|'+now);
+assert.equal(da.todayLog().journal.note,'<b>休息一下</b>');
+const persistDaily = daily.ctx.localStorage.setItem;
+daily.ctx.localStorage.setItem=()=>{throw Error('full')};
+daily.element('#fd-note').value='失败';
+daily.click('fdSave|'+now);
+assert.equal(da.todayLog().journal.note,'<b>休息一下</b>');
+daily.ctx.localStorage.setItem=persistDaily;
+daily.click('fdMonth');
+assert.match(daily.element('#sheet').innerHTML,/0 次运动.*0 分钟/);
+assert.match(daily.element('#sheet').innerHTML,/&lt;b&gt;/);
+daily.click('fdGear|1');
+assert.equal(da.S.settings.gear,1);
+daily.click('fdGear|5');
+assert.equal(da.S.settings.gear,1);
+for(const name of ['light','15','20','home']){
+ daily.click('fdPlan|'+name);
+ const day=growth.current();
+ assert.ok(day.exercises.length);
+ if(+name)assert.ok(daily.ctx.Views.dayEst(day,60).min<=+name);
+ if(name==='home')assert.ok(day.exercises.every(b=>daily.ctx.findEx(b.ex)));
+ assert.equal(JSON.stringify(da.dayPlan(0)),baseline);
+}
+da.navigate('fitness');
+assert.ok(daily.element('#app').innerHTML.includes('fdStart|'+now));
+daily.click('fdStart|'+now);
+assert.equal(da.S.workoutDraft.course.blocks.length,4);
+const tracker = boot(light.getSaved());
+const ta=tracker.ctx.App;
+ta.S.logs={[now]:{workouts:[20,30,null].map(weight=>({name:'训练',min:10,moves:[{key:'squat',name:'深蹲',sets:[{weight,reps:8}]}]}))}};
+tracker.click('fdMove|0');
+assert.match(tracker.element('#sheet').innerHTML,/首次 20 kg.*最近 未填.*最高 30 kg/);
+assert.match(tracker.element('#sheet').innerHTML,/polyline/);
+ta.todayLog().diet=[{foodId:'rice',name:'米饭',g:100,kcal:116,p:3,f:1,c:26,meal:'早餐'}];
+ta.navigate('diet');
+tracker.click('fdStar|早餐');
+tracker.click('fdStar|早餐');
+assert.equal(ta.S.combos.length,1);
+tracker.click('fdCombo|0');
+tracker.click('foodBatchSave');
+assert.equal(ta.todayLog().diet.length,2);
+assert.equal(ta.todayLog().diet[1].kcal,116);
+const healthData={rings:{},steps:new Map()};
+tracker.ctx.Growth.parseHealth(['phone','watch','phone'].map(src=>`<Record type="HKQuantityTypeIdentifierStepCount" sourceName="${src}" startDate="${now} 10:00:00" value="10"/>`).join('')+`<ActivitySummary dateComponents="${now}" appleExerciseTime="12" activeEnergyBurned="81" activeEnergyBurnedUnit="kcal"/>`,healthData);
+assert.equal(healthData.steps.get('phone')[now],20);
+assert.equal(healthData.steps.get('watch')[now],10);
+assert.equal(healthData.rings[now].min,12);
+assert.equal(healthData.rings[now].kcal,81);
+assert.match(tracker.ctx.Growth.newBest([{key:"squat",name:"深蹲",sets:[{weight:32}]}]),/新纪录 32 kg/);
+assert.equal(tracker.ctx.Growth.newBest([{key:"squat",name:"深蹲",sets:[{weight:30}]}]),"");
+tracker.click("openMeasure");
+tracker.element("#ms-fatPct").value="26.5";
+tracker.element("#ms-muscle").value="40";
+tracker.element("#ms-skeletal").value="24";
+tracker.click("saveMeasure");
+assert.equal(ta.todayLog().measures.skeletal,24);
+ta.navigate("report");
+tracker.click("repMetric",{v:"muscle"});
+assert.doesNotMatch(tracker.element("#app").innerHTML,/肌肉量减少.*继续保持/);

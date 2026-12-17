@@ -207,6 +207,9 @@ window.Views = (function () {
   }
   const METRICS = [
     { key: "weight", name: "体重", unit: "kg", icon: "⚖" },
+    { key: "fatPct", name: "体脂率", unit: "%", icon: "📊" },
+    { key: "muscle", name: "肌肉量", unit: "kg", icon: "💪" },
+    { key: "skeletal", name: "骨骼肌量", unit: "kg", icon: "🏋" },
     { key: "waist", name: "腰围", unit: "cm", icon: "🧘" },
     { key: "chest", name: "胸围", unit: "cm", icon: "💪" },
     { key: "hip", name: "臀围", unit: "cm", icon: "🍑" },
@@ -330,7 +333,7 @@ window.Views = (function () {
   function sheetMeasure() {
     const log = window.App.todayLog();
     const m = log.measures || {};
-    const examples = {weight:"55.0", waist:"68.0", chest:"88.0", hip:"92.0", thigh_l:"52.0", thigh_r:"52.0", arm_l:"26.0", arm_r:"26.0"};
+    const examples = {fatPct:"25",muscle:"40",skeletal:"24",weight:"55.0", waist:"68.0", chest:"88.0", hip:"92.0", thigh_l:"52.0", thigh_r:"52.0", arm_l:"26.0", arm_r:"26.0"};
     const field = ({ key, name, unit }) => {
       const value = m[key] ?? (key === "weight" ? log.weight : "");
       return `<div><label class="fl" for="ms-${key}">${name} (${unit})</label>
@@ -653,7 +656,7 @@ window.Views = (function () {
   }
 
   function hasDailyRecord(log) {
-    return Boolean(log && (log.workouts?.length || log.diet?.length || log.water?.length ||
+    return Boolean(log && (log.journal || log.choice === "rest" || log.workouts?.length || log.diet?.length || log.water?.length ||
       log.weight || log.photos || METRICS.some(({ key }) => log.measures?.[key])));
   }
 
@@ -706,7 +709,7 @@ window.Views = (function () {
     const duration = est?.min || (course ? window.courseStats(course, weight).min : null);
     const detail = [duration ? "约" + duration + "分钟" : "", est ? est.count + "个动作" : "", day.time || ""]
       .filter(Boolean).join(" · ");
-    const action = day.type === "strength" ? "startPlanDay|" + day.wd : "startCourse|" + day.courseId;
+    const action = day.type === "strength" ? "fdStart|" + date : "startCourse|" + day.courseId;
     return `<section class="card today-focus">
       <div class="today-focus-head"><span>${training ? "今日训练" : "今日安排"}</span><button class="more" data-action="nav|plan">本周计划 ›</button></div>
       <h2>${training ? esc(day.title) : "今天休息"}</h2>
@@ -715,11 +718,13 @@ window.Views = (function () {
       ${previous ? `<button class="home-previous-workout" data-action="calDay" data-date="${esc(previous.date)}">
         <span>最近一次 · ${esc(previous.date.slice(5))} · ${esc(previous.workout.name)} · ${esc(previous.workout.min)} 分钟</span><span aria-hidden="true">›</span>
       </button>` : ""}
+      ${Growth.preview(day)}
       <div class="today-focus-actions">
         ${workoutMinutes > 0 ? `<button class="btn" data-action="calDay" data-date="${date}">查看今日记录</button>`
           : training ? `<button class="btn" data-action="${action}">开始训练</button>` : ""}
       </div>
       <div class="home-plan-links">
+        <button class="home-custom-plan" data-action="fdAdjust">今天换个练法</button>
         ${training && workoutMinutes > 0 ? `<button class="home-custom-plan" data-action="${action}">打开计划训练</button>` : ""}
         <button class="home-custom-plan" data-action="customPlanOpen|${day.wd}">${day.custom ? "编辑我的安排" : "自定义训练"}</button>
       </div>
@@ -731,7 +736,8 @@ window.Views = (function () {
     const S = app.S, plan = app.trainingPlan(), p = S.profile;
     const today = app.todayLog();
     const wd = app.weekdayIdx();
-    const dayPlan = plan.week[wd];
+    const dayPlan = Growth.current();
+    const full = Growth.mode() === "full";
     const cyc = window.FitEngine.cycleInfo ? window.FitEngine.cycleInfo(S) : null;
     const s = window.FitEngine.todaySummary(today, plan);
     const hour = new Date().getHours();
@@ -750,17 +756,21 @@ window.Views = (function () {
     <div class="home-head">
       <div class="avatar" data-action="avatarOpen">${avatarHTML(p)}</div>
       <div class="who"><b>${hello}，${esc(p.name || "FitDayer")}</b>${goalTag(plan.goal)}</div>
+      <button class="fd-btn" data-action="fdMode">${Growth.modes[Growth.mode()]} ⌄</button>
     </div>
     ${S.workoutDraft ? `<section class="card workout-resume">
       <div><h3>待继续的训练</h3><div class="small">${esc(S.workoutDraft.course.name)}</div></div>
       <button class="btn small" data-action="woResume">继续训练</button>
-    </section>` : todayTrainingCard(dayPlan, p.weight, s.workout, date, previous)}
-    <div class="today-log-actions" aria-label="快速记录">
+    </section>` : Growth.mode()==="simple" ? `<section class="card fd"><h3>${s.workout?"今天已记 "+Math.round(s.workout)+" 分钟":dayPlan.type==="rest"?"今天休息":"今天动了动？"}</h3>
+    <div class="fd-row"><button class="btn" data-action="workoutQuickOpen">记运动</button><button class="fd-btn" data-action="nav|fitness">去训练</button></div></section>` : todayTrainingCard(dayPlan, p.weight, s.workout, date, previous)}
+    ${Growth.mode()==="simple"&&!S.workoutDraft?"":`<div class="today-log-actions" aria-label="快速记录">
       <button data-action="workoutQuickOpen"><span>🏃</span>记运动</button>
-      <button data-action="nav|diet"><span>🍎</span>记饮食</button>
-      <button data-action="nav|water"><span>💧</span>记饮水</button>
-    </div>
-    ${recentRecords(app)}
+      ${full?`<button data-action="nav|diet"><span>🍎</span>记饮食</button>
+      <button data-action="nav|water"><span>💧</span>记饮水</button>`:""}
+    </div>`}
+    ${Growth.home()}
+    ${Growth.mode()==="simple"?"":recentRecords(app)}
+    ${full?`
     ${cycleBannerHTML(S, cyc)}
     <details class="home-extra">
       <summary>查看饮食、饮水和教练反馈</summary>
@@ -789,7 +799,7 @@ window.Views = (function () {
       <button data-action="nav|report"><span class="si">📏</span>体型追踪<br><span class="ss">体重·围度曲线</span></button>
     </div>
 
-    <div class="notice">热量与消耗基于《中国食物成分表》均值与MET代谢当量估算，仅供参考</div>
+    <div class="notice">热量与消耗基于《中国食物成分表》均值与MET代谢当量估算，仅供参考</div>`:""}
     </div>`;
   }
 
@@ -963,7 +973,7 @@ window.Views = (function () {
   /* ================= 训练页（课程+动作库） ================= */
   function fitness() {
     const wd = window.App.weekdayIdx();
-    const dayPlan = window.App.dayPlan(wd);
+    const dayPlan = Growth.current();
     const ui = window.App.S.ui;
     const library = ui.fitSection === "library";
     const courseCat = ui.courseCat || "all";
@@ -971,7 +981,7 @@ window.Views = (function () {
     return `
     <div class="topbar"><h1>训练</h1><button class="bar-act" data-action="workoutQuickOpen">记运动</button></div>
     <div class="page">
-      ${todayTrainingCard(dayPlan, window.App.S.profile.weight)}
+      ${todayTrainingCard(dayPlan, window.App.S.profile.weight, 0, window.App.todayKey())}
       <div class="seg" aria-label="训练资源">
         <button class="${library ? "" : "on"}" aria-pressed="${!library}" data-action="fitnessSection|courses">训练课程</button>
         <button class="${library ? "on" : ""}" aria-pressed="${library}" data-action="fitnessSection|library">动作库 · ${window.EXERCISES.length}</button>
@@ -1117,6 +1127,7 @@ window.Views = (function () {
       <div class="card exdetail">
         ${hero}
         <h2 class="ed-name">${e.name}</h2>
+        <button class="fd-btn" data-action="fdExercise|${esc(e.id)}">查看动作档案</button>
         <div class="ed-tags">
           <span class="pill o">🎯 ${e.target.join("·")}</span>
           <span class="pill b">🧰 ${e.equip}</span>
@@ -1184,7 +1195,7 @@ window.Views = (function () {
         </div>
       </div>
 
-      <div class="card" id="food-library">
+      ${Growth.favorites()}<div class="card" id="food-library">
         <h3>🔍 找食物 <span class="small" id="food-count" style="margin-left:auto">${window.allFoods().length} 种</span></h3>
         <div id="food-draft">${foodDraftHTML(foodDraft)}</div>
         <div class="searchbar"><input type="search" id="food-search" aria-label="搜索食物" value="${esc(foodFilter.query)}" placeholder="如：西红柿炒蛋、藕汤、面窝" oninput="FitUI.foodSearch(this.value)"></div>
@@ -1215,6 +1226,7 @@ window.Views = (function () {
           <div class="mh"><b>${m.icon} ${m.key}</b>
             <span class="small" style="margin-right:8px">${kc}${target ? "/" + target.kcal : ""} kcal</span>
             <button class="add" data-action="focusSearch" data-meal="${m.key}">＋记录</button></div>
+          ${items.length ? `<button class="fd-btn" data-action="fdStar|${m.key}">☆ 收藏这份${m.key}</button>` : ""}
           ${previousMeals.has(m.key) ? `<button class="btn small ghost meal-reuse" data-action="foodReuseMeal" data-meal="${m.key}">复用上次${m.key} · ${esc(previousMeals.get(m.key).date.slice(5))}</button>` : ""}
           ${items.length ? items.map(it => foodRow(it, log.diet.indexOf(it), date)).join("") : `<div class="small" style="padding:4px 0">还没有记录 · 建议摄入 ${target ? target.kcal : ""} kcal</div>`}
         </div>`;
@@ -1360,6 +1372,7 @@ window.Views = (function () {
         if (min > 0) chips += `<span class="pill b">${min}分钟</span>`;
         if (tag) chips += `<span class="pill p">${esc(tag)}</span>`;
         if (water >= app.S.plan.water) chips += `<span class="pill g">💧满</span>`;
+        if (log.journal || log.choice==="rest") chips += `<span class="pill p">${log.journal?"日记":"休息"}</span>`;
         if (log.photos) chips += `<span class="pill k">📷×${log.photos}</span>`;
       }
       cells += `<div class="cal-day ${key === todayKey ? "today" : ""} ${mk === "period" || mk === "predicted" ? "is-period" : ""}" data-action="calDay" data-date="${key}">
@@ -1637,8 +1650,8 @@ window.Views = (function () {
           ${METRICS.map(m => `<span class="chip ${metric === m.key ? "on" : ""}" data-action="repMetric" data-v="${m.key}">${m.icon} ${m.name}</span>`).join("")}
         </div>
         <div class="chart-wrap">${mRecent.length >= 2 ? sparkline(mRecent, 340, 130, met.unit) : `<div class="empty-tip">${mRecent.length ? `最近一次 ${esc(mRecent[0].w)} ${met.unit}<br>` : ""}累计记录两天即可查看${met.name}曲线</div>`}</div>
-        ${mRecent.length >= 2 && mDiff !== null ? `<div class="sub" style="text-align:center;margin-top:2px">这段时间${met.name}${mDiff <= 0 ? "减少了" : "增加了"} <b style="color:${mDiff <= 0 ? "var(--green)" : "var(--orange)"}">${Math.abs(mDiff)}${met.unit}</b>${metric !== "weight" && mDiff <= 0 ? "，继续保持！" : ""}</div>` : ""}
-        <div class="small" style="margin-top:6px">${metric === "weight" ? "建议每天早晨空腹、同一状态称重，看趋势不看单日。" : "围度软尺贴身不勒肉，每周固定一天量最可比。"}</div>
+        ${mRecent.length >= 2 && mDiff !== null ? `<div class="sub" style="text-align:center;margin-top:2px">这段时间${met.name}${mDiff===0?"没有变化":(mDiff<0?"减少":"增加")+Math.abs(mDiff)+met.unit}</div>` : ""}
+        <div class="small" style="margin-top:6px">${metric === "weight" ? "建议每天早晨空腹、同一状态称重，看趋势不看单日。" : ["fatPct","muscle","skeletal"].includes(metric) ? "尽量使用同一台设备，在相似的时间和条件下比较。" : "围度软尺贴身不勒肉，每周固定一天量最可比。"}</div>
       </div>
 
       <div class="card album-entry"><h3>📸 身材相册
@@ -1700,6 +1713,10 @@ window.Views = (function () {
           <div class="pd">${p.sex === "male" ? "男" : "女"} · ${p.age}岁 · ${p.height}cm · ${p.weight}kg · BMI ${bmiV}<br>
           ${levelName} · ${eq.name} · 每周${plan.daysPerWeek}练(${String(p.days || "1,3,5").split(",").map(d => "周" + "一二三四五六日"[+d]).join("/")}) · 偏好${{ morning: "早晨", midday: "中午", evening: "傍晚", night: "夜间" }[p.timePref || p.trainPref]}训练</div></div>
         <button class="btn small ghost" data-action="avatarOpen" style="flex:none">换头像</button>
+      </div>
+      <div class="card fd">
+        <div class="fd-row"><button class="fd-btn" data-action="fdMode">首页模式</button><button class="fd-btn" data-action="fdMonth">成长月报</button><button class="fd-btn" data-action="fdMove">动作档案</button></div>
+        <div class="fd-row"><button class="fd-btn" data-action="fdPet">黄小方的小屋</button><button class="fd-btn" data-action="fdHealth">苹果健康 · 导入</button></div>
       </div>
       <div class="card me-list">
         <div class="ml-row" data-action="openTheme"><span class="mi">${mascotSVG(themeOf().id, "me")}</span><span class="mt">主题装扮 / 换IP伙伴</span><span class="mv">${themeOf().name} ›</span></div>
@@ -1820,7 +1837,8 @@ window.Views = (function () {
     <label class="fl" for="sheet-grams">份量（克）</label>
     <input type="number" id="sheet-grams" value="${grams}" min="1" step="1" inputmode="numeric">
     <div class="food-portions">
-      <button class="btn small ghost" data-action="setGrams" data-g="${half}">半份 · ${half}g</button>
+      ${["rice","brown_rice"].includes(food.id)||food.cat==="meat"?`<button class="btn small ghost" data-action="setGrams" data-g="100">${food.cat==="meat"?"一掌":"一拳"} · 粗估100g</button>`:""}
+      <button class="btn small ghost" data-action="setGrams" data-g="${half}">${p.name==="1碗"?"半碗":"半份"} · ${half}g</button>
       <button class="btn small ghost" data-action="setGrams" data-g="${p.g}">${esc(p.name)} · ${p.g}g</button>
     </div>
     ${mealPicker(defMeal)}
@@ -1846,7 +1864,7 @@ window.Views = (function () {
     ${mealPicker(draft.meal)}
     <div class="sub food-preview" id="batch-kcal" aria-live="polite"></div>
     <button class="btn" data-action="foodBatchSave">保存这餐（${draft.items.size} 样）</button>
-    ${draft.sourceDate ? '<button class="btn small ghost meal-reuse" data-action="foodBatchCancel">取消复用</button>' : ""}`;
+    ${draft.sourceDate || draft.combo ? '<button class="btn small ghost meal-reuse" data-action="foodBatchCancel">取消复用</button>' : ""}`;
   }
   function sheetCustomFood() {
     return `

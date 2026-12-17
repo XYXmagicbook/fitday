@@ -1236,3 +1236,38 @@ html[data-fs="xlarge"] .wo-name { font-size: 33px; }
 .workout-swap-option { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 54px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
 .workout-swap-option small { display: block; color: var(--sub); margin-top: 2px; }
 .wo-current-meta { flex-wrap: wrap; }
+
+/* Daily choices and personal history */
+html:is([data-focus="train"],[data-focus="simple"]) #tabbar [data-nav="diet"] { display:none }
+html[data-focus="train"] .today-log-actions,html[data-focus="simple"] .today-log-actions { grid-template-columns:1fr }
+.fd { color:var(--txt); font-size:14px; line-height:1.55; overflow-wrap:anywhere }
+.fd p,.fd-line p { color:var(--sub); margin:5px 0 9px; font-size:13px }
+.fd summary { cursor:pointer; padding:10px 0; font-weight:650 }
+.fd-row { display:flex; gap:7px; flex-wrap:wrap; align-items:center; margin:10px 0 }
+.fd-row > button { flex:1 1 auto; width:auto }
+.fd-btn,.fd label span { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:14px; padding:9px 12px; background:var(--card2); color:var(--txt); min-height:44px; font:inherit; font-size:14px; font-weight:650; cursor:pointer; overflow-wrap:anywhere }
+.home-head .fd-btn { flex:none; font-size:12px; padding:8px }
+.fd-btn.picked,.fd input:checked + span { background:var(--orange-bg); border-color:var(--orange); box-shadow:inset 0 0 0 1px var(--orange) }
+.fd fieldset { border:none; margin:14px 0; padding:0 }
+.fd legend { margin-bottom:6px; font-weight:700 }
+.fd label { display:inline-block; margin:0 5px 5px 0 }
+.fd label input { position:absolute; opacity:0; width:1px; height:1px }
+.fd label input:focus-visible + span { outline:2px solid var(--blue) }
+.fd textarea { background:var(--card2); padding:12px; border:1px solid var(--line); border-radius:12px; width:100%; font-size:16px; color:var(--txt) }
+.fd-line { padding:10px 0; border-top:1px solid var(--line) }
+.fd progress { width:100%; accent-color:var(--orange); height:9px; display:block }
+.fd-buddy,.fd-banner { border-radius:18px; padding:14px; background:linear-gradient(112deg,var(--orange-bg),var(--card)); color:var(--txt) }
+.fd-buddy { display:flex; align-items:center; gap:18px; text-align:left }
+.fd-buddy p { margin:3px 0 0 }
+.fd-pet { width:100%; border:0; padding:0; background:none; font:inherit; cursor:pointer; margin:0 0 12px }
+.fd-face { position:relative; width:54px; flex:none; border-radius:14px; background:var(--card) }
+.fd-face svg { width:100%; display:block }
+.fd-face i { position:absolute; bottom:-4px; right:-8px; font-size:20px; font-style:normal }
+.fd-face.g1 { background:var(--green-bg) }
+.fd-face.g2 { background:repeating-linear-gradient(90deg,var(--blue-bg) 0 9px,var(--card) 9px 12px) }
+.fd-face.g3 i { bottom:-7px; right:12px; font-size:26px }
+.fd-face.g4 { background:radial-gradient(var(--orange) 1px,var(--pink-bg) 2px) 0 0/8px 8px }
+.fd-face.g5 i { top:-13px; right:13px }
+@media(prefers-reduced-motion:no-preference) {
+ .fd-buddy:hover .fd-face { transform:rotate(-6deg); transition:transform .2s }
+}
